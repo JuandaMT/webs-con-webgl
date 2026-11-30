@@ -46,6 +46,18 @@
         "--offline"
       ],
       "port": 5176
+    },
+    {
+      "name": "cuarto",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "5177",
+        "--directory",
+        "cuarto"
+      ],
+      "port": 5177
     }
   ]
 }

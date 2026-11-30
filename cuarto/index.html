@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Mi cuarto</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect x='6' y='6' width='52' height='52' rx='6' fill='%231c1f25' stroke='%23f0b35b' stroke-width='4'/><rect x='24' y='12' width='28' height='20' fill='%237d93ab'/><rect x='12' y='42' width='40' height='10' fill='%23d8d2c8'/></svg>">
+<link rel="stylesheet" href="style.css?v=1">
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <h1>Mi cuarto</h1>
+    <p>Cama, armario y pantalla de proyección</p>
+  </div>
+  <div class="actions">
+    <label class="sel">Propuesta
+      <select id="presetSel">
+        <option value="">— elegir —</option>
+        <option value="A">A · Como está ahora (tu croquis)</option>
+        <option value="B">B · Cama con mesilla y pantalla centrada</option>
+      </select>
+    </label>
+    <button id="undoBtn" type="button" title="Deshacer (Ctrl+Z)">↶ Deshacer</button>
+    <button id="pngBtn" type="button" title="Descargar el plano como imagen">⬇ Plano</button>
+  </div>
+</header>
+
+<main class="app">
+  <section class="stage">
+    <div class="modebar" role="tablist" aria-label="Vista">
+      <button type="button" data-mode="plan" role="tab">Plano</button>
+      <button type="button" data-mode="split" role="tab" class="wide-only">Plano + 3D</button>
+      <button type="button" data-mode="3d" role="tab">3D</button>
+      <button type="button" data-mode="bed" role="tab">👁 Desde la cama</button>
+    </div>
+    <div class="views" id="views" data-mode="split">
+      <div class="pane" id="planPane">
+        <canvas id="plan"></canvas>
+        <p class="hint">Arrastra los muebles, la pantalla (línea azul) y el proyector. <b>R</b> gira · <b>Supr</b> borra · flechas mueven 1 cm (Mayús 10 cm)</p>
+      </div>
+      <div class="pane" id="glPane">
+        <canvas id="gl"></canvas>
+        <p class="hint" id="glHint">Arrastra para orbitar · rueda / pellizco para acercar</p>
+        <p class="glnote" id="glNote" hidden></p>
+      </div>
+    </div>
+  </section>
+
+  <aside class="panel">
+    <section class="card">
+      <h2>Añadir mueble</h2>
+      <div class="chips" id="addChips"></div>
+    </section>
+
+    <section class="card" id="inspector" hidden>
+      <h2>Seleccionado: <span id="selTitle"></span></h2>
+      <label class="wide">Nombre <input id="selName" type="text" maxlength="30"></label>
+      <div class="grid3">
+        <label>Ancho <input id="selW" type="number" min="10" step="1"><i>cm</i></label>
+        <label>Fondo <input id="selD" type="number" min="10" step="1"><i>cm</i></label>
+        <label>Alto <input id="selH" type="number" min="5" step="1"><i>cm</i></label>
+        <label>Desde pared del baño <input id="selX" type="number" step="1"><i>cm</i></label>
+        <label>Desde pared de arriba <input id="selY" type="number" step="1"><i>cm</i></label>
+        <label>Elevado del suelo <input id="selZ" type="number" min="0" step="1"><i>cm</i></label>
+      </div>
+      <div class="row">
+        <button type="button" id="selRot">↻ Girar 90°</button>
+        <button type="button" id="selDup">Duplicar</button>
+        <button type="button" id="selDel" class="danger">Eliminar</button>
+      </div>
+      <p class="note">Ancho/fondo son las medidas con el mueble sin girar. La cama tiene el cabecero a la derecha cuando no está girada.</p>
+    </section>
+
+    <section class="card">
+      <h2>Pantalla y proyector</h2>
+      <div class="grid3">
+        <label>Pantalla · centro <input id="sYc" type="number" step="1"><i>cm</i></label>
+        <label>Pantalla · ancho <input id="sW" type="number" min="40" step="1"><i>cm</i></label>
+        <label>Borde superior a <input id="sTop" type="number" step="1"><i>cm</i></label>
+        <label>Proyector · a la pared <input id="pX" type="number" step="1"><i>cm</i></label>
+        <label>Proyector · lateral <input id="pY" type="number" step="1"><i>cm</i></label>
+        <label>Proyector · altura <input id="pZ" type="number" step="1"><i>cm</i></label>
+        <label>Relación de proyección <input id="pRatio" type="number" min="0.5" max="3" step="0.05"><i>:1</i></label>
+      </div>
+      <label class="check"><input type="checkbox" id="projOn" checked> Proyector encendido (haz e imagen)</label>
+      <label class="check"><input type="checkbox" id="showEye" checked> Mostrar ángulo de visión desde la cama</label>
+      <label class="check"><input type="checkbox" id="showDoor" checked> Mostrar giro de la puerta</label>
+      <div class="info" id="projInfo"></div>
+    </section>
+
+    <section class="card">
+      <h2>Comprobaciones</h2>
+      <ul class="checks" id="checks"></ul>
+    </section>
+
+    <section class="card">
+      <h2>Habitación <small>(estimado de tu croquis, corrígelo)</small></h2>
+      <div class="grid3">
+        <label>Ancho <input id="rW" type="number" min="200" step="1"><i>cm</i></label>
+        <label>Fondo <input id="rD" type="number" min="200" step="1"><i>cm</i></label>
+        <label>Alto techo <input id="rH" type="number" min="200" step="1"><i>cm</i></label>
+        <label>Hueco puerta <input id="rDoor" type="number" min="60" step="1"><i>cm</i></label>
+      </div>
+    </section>
+  </aside>
+</main>
+
+<script type="module" src="app.js?v=1"></script>
+</body>
+</html>
