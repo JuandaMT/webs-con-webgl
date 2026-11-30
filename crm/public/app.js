@@ -149,7 +149,7 @@ $('#alert-x').onclick = closeAlert;
 function newClient(p = {}) {
   return Object.assign({
     id: uid(), name: '', type: '', address: '', phone: '', email: '', website: '', rating: null, ratingCount: null,
-    placeId: '', lat: null, lng: null, status: 'prospecto', notes: '', contacts: [],
+    placeId: '', lat: null, lng: null, status: 'prospecto', source: '', closedAt: '', notes: '', contacts: [],
     nextDate: '', nextText: '', soldSite: '', price: null, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
   }, p);
 }
@@ -173,26 +173,31 @@ function render() {
 }
 
 /* ---------- panel ---------- */
-/* ---------- estadísticas por tipo de negocio ---------- */
+/* ---------- estadísticas de conversión: por tipo de negocio / por origen ---------- */
 // Agrupa sin distinguir mayúsculas ni acentos («Joyería» = «joyeria»). Conversión = ganados ÷ (ganados + perdidos).
 const FEW_CLOSED = 5; // con menos cierres que esto, la tasa es poco fiable
+const GROUPS = {
+  type: { title: 'Conversión por tipo de negocio', col: 'Tipo', key: (c) => norm(c.type), name: (c) => (c.type || '').trim(), empty: 'Sin tipo', hint: 'Ver los clientes de este tipo' },
+  source: { title: 'Conversión por origen', col: 'Origen', key: (c) => norm(c.source), name: (c) => (c.source || '').trim(), empty: 'Sin origen', hint: 'Ver los clientes de este origen' },
+};
+let statsBy = 'type';
 let tsort = { k: 'n', dir: 'desc' };
 const TSORT = { label: (e) => norm(e.label), n: (e) => e.n, reached: (e) => e.reached, won: (e) => e.won, lost: (e) => e.lost, rate: (e) => e.rate, revenue: (e) => e.revenue };
-function typeStats() {
-  const g = new Map();
+function groupStats(g) {
+  const map = new Map();
   data.clients.forEach((c) => {
-    const key = norm(c.type), e = g.get(key) || { key, names: new Map(), n: 0, reached: 0, won: 0, lost: 0, revenue: 0 };
-    const nm = (c.type || '').trim(); if (nm) e.names.set(nm, (e.names.get(nm) || 0) + 1);
+    const key = g.key(c), e = map.get(key) || { key, names: new Map(), n: 0, reached: 0, won: 0, lost: 0, revenue: 0 };
+    const nm = g.name(c); if (nm) e.names.set(nm, (e.names.get(nm) || 0) + 1);
     e.n++; if (c.status !== 'prospecto') e.reached++;
     if (c.status === 'ganado') { e.won++; e.revenue += +c.price || 0; } else if (c.status === 'perdido') e.lost++;
-    g.set(key, e);
+    map.set(key, e);
   });
-  return [...g.values()].map((e) => ({ ...e, label: e.key ? [...e.names.entries()].sort((a, b) => b[1] - a[1])[0][0] : 'Sin tipo',
+  return [...map.values()].map((e) => ({ ...e, label: e.key ? [...e.names.entries()].sort((a, b) => b[1] - a[1])[0][0] : g.empty,
     closed: e.won + e.lost, rate: e.won + e.lost ? e.won / (e.won + e.lost) : null }));
 }
-function typeCard() {
+function statsCard() {
   if (!data.clients.length) return '';
-  const rows = typeStats(), f = TSORT[tsort.k], m = tsort.dir === 'asc' ? 1 : -1;
+  const g = GROUPS[statsBy], rows = groupStats(g), f = TSORT[tsort.k], m = tsort.dir === 'asc' ? 1 : -1;
   rows.sort((a, b) => {
     const x = f(a), y = f(b);
     if (x == null && y == null) return 0; if (x == null) return 1; if (y == null) return -1;
@@ -208,18 +213,151 @@ function typeCard() {
     const on = tsort.k === k;
     return `<th class="${cls}" aria-sort="${on ? (tsort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}"><button class="thb" data-tsort="${k}">${label}${on ? (tsort.dir === 'asc' ? ' ▲' : ' ▼') : ''}</button></th>`;
   };
-  return `<div class="card tbl" style="margin-top:16px"><h2 style="padding:14px 12px 0">Conversión por tipo de negocio</h2>
-    <table><thead><tr>${th('label', 'Tipo')}${th('n', 'Clientes')}${th('reached', 'Contactados', 'hide-m')}${th('won', 'Ganados')}${th('lost', 'Perdidos', 'hide-m')}${th('rate', 'Conversión')}${th('revenue', 'Ingresos', 'hide-m')}</tr></thead><tbody>
-    ${rows.map((e) => `<tr class="${e.key ? 'row' : ''}" ${e.key ? `data-type="${esc(e.label)}" title="Ver los clientes de este tipo"` : ''}><td><b>${esc(e.label)}</b></td><td>${e.n}</td><td class="hide-m">${e.reached}</td><td>${e.won}</td><td class="hide-m">${e.lost}</td><td>${rate(e)}</td><td class="hide-m">${money(e.revenue)}</td></tr>`).join('')}
+  const note = statsBy === 'source'
+    ? 'Origen = la búsqueda de la que salió el cliente (o «Manual»). Compara qué búsquedas rinden más.'
+    : 'Contactados = cualquiera que ya no sea prospecto.';
+  return `<div class="card tbl" id="stats" style="margin-top:16px"><div class="cardhead"><h2>${g.title}</h2>
+    <div class="seg"><button data-statsby="type" class="${statsBy === 'type' ? 'on' : ''}">Por tipo</button><button data-statsby="source" class="${statsBy === 'source' ? 'on' : ''}">Por origen</button></div></div>
+    <table><thead><tr>${th('label', g.col)}${th('n', 'Clientes')}${th('reached', 'Contactados', 'hide-m')}${th('won', 'Ganados')}${th('lost', 'Perdidos', 'hide-m')}${th('rate', 'Conversión')}${th('revenue', 'Ingresos', 'hide-m')}</tr></thead><tbody>
+    ${rows.map((e) => `<tr class="${e.key ? 'row' : ''}" ${e.key ? `data-q="${esc(e.label)}" title="${g.hint}"` : ''}><td><b>${esc(e.label)}</b></td><td>${e.n}</td><td class="hide-m">${e.reached}</td><td>${e.won}</td><td class="hide-m">${e.lost}</td><td>${rate(e)}</td><td class="hide-m">${money(e.revenue)}</td></tr>`).join('')}
     <tr class="tot"><td><b>Total</b></td><td>${tot.n}</td><td class="hide-m">${tot.reached}</td><td>${tot.won}</td><td class="hide-m">${tot.lost}</td><td>${rate(tot)}</td><td class="hide-m">${money(tot.revenue)}</td></tr></tbody></table>
-    <p class="sub" style="padding:8px 12px 12px;font-size:13px">Conversión = ganados ÷ (ganados + perdidos). Contactados = cualquiera que ya no sea prospecto. <b>*</b> Menos de ${FEW_CLOSED} cierres: tómalo con cautela. Pulsa un tipo para ver sus clientes.</p></div>`;
+    <p class="sub" style="padding:8px 12px 12px;font-size:13px">Conversión = ganados ÷ (ganados + perdidos). ${note} <b>*</b> Menos de ${FEW_CLOSED} cierres: tómalo con cautela. Pulsa una fila para ver sus clientes.</p></div>`;
 }
+
+/* ---------- evolución mensual de la conversión ---------- */
+// Cada cierre (ganado/perdido) cuenta en el mes en que se cerró. Los cierres anteriores a guardar la fecha usan la del
+// historial («Cambió a «Ganado»») o, en último caso, la última modificación (se avisa).
+const MIN_CLOSED = 3; // por debajo, el dato del mes se pinta hueco: es poco fiable
+let trendMode = 'grafico', trendRows = [];
+function closeInfo(c) {
+  if (c.closedAt) return { d: c.closedAt, exact: true };
+  const h = c.contacts.filter((x) => x.type === 'Estado' && x.text.includes(`«${SLABEL[c.status]}»`)).map((x) => x.date).sort().pop();
+  return h ? { d: h, exact: true } : { d: (c.updatedAt || c.createdAt || today()).slice(0, 10), exact: false };
+}
+const monthName = (k, long) => { const [y, m] = k.split('-').map(Number); return new Date(y, m - 1, 1).toLocaleDateString('es', long ? { month: 'long', year: 'numeric' } : { month: 'short', year: '2-digit' }); };
+function monthlyStats() {
+  const ev = []; let approx = 0;
+  data.clients.forEach((c) => {
+    if (c.status !== 'ganado' && c.status !== 'perdido') return;
+    const { d, exact } = closeInfo(c); if (!exact) approx++;
+    ev.push({ k: d.slice(0, 7), won: c.status === 'ganado', price: +c.price || 0 });
+  });
+  if (!ev.length) return null;
+  const ks = ev.map((e) => e.k).sort(), nowK = today().slice(0, 7), last = ks[ks.length - 1] > nowK ? ks[ks.length - 1] : nowK;
+  let [y, m] = ks[0].split('-').map(Number); const [ly, lm] = last.split('-').map(Number), all = [];
+  while (y < ly || (y === ly && m <= lm)) { all.push(`${y}-${String(m).padStart(2, '0')}`); if (++m > 12) { m = 1; y++; } }
+  const months = all.slice(-12); // como máximo el último año
+  let cw = ev.filter((e) => e.k < months[0] && e.won).length, cl = ev.filter((e) => e.k < months[0] && !e.won).length;
+  const rows = months.map((k) => {
+    const e = ev.filter((x) => x.k === k), won = e.filter((x) => x.won).length, lost = e.length - won;
+    cw += won; cl += lost;
+    return { k, label: monthName(k), long: monthName(k, true), won, lost, closed: won + lost, rate: won + lost ? won / (won + lost) : null,
+      cw, cl, cum: cw + cl ? cw / (cw + cl) : null, revenue: e.filter((x) => x.won).reduce((a, x) => a + x.price, 0) };
+  });
+  return { rows, approx };
+}
+const pct = (v) => Math.round(v * 100) + '%';
+function trendGeom(n) {
+  const P = 6, R = 46, YW = 36, avail = Math.max(260, ($('#v-panel').clientWidth || 800) - 36 - YW - 4);
+  const W = Math.max(avail, n * 48 + P + R), pw = W - P - R, slot = pw / n;
+  return { P, R, YW, W, pw, slot, X: (i) => P + slot * (i + 0.5) };
+}
+// El eje vertical es una columna fija aparte: no se pierde al desplazar los meses.
+const yAxisSvg = (g, H, ticks) => `<svg class="yax" width="${g.YW}" height="${H}" viewBox="0 0 ${g.YW} ${H}" aria-hidden="true">${ticks.map(([y, t]) => `<text class="ax" x="${g.YW - 6}" y="${(y + 4).toFixed(1)}" text-anchor="end">${t}</text>`).join('')}</svg>`;
+const chartRow = (axis, main) => `<div class="trendrow">${axis}<div class="trendscroll">${main}</div></div>`;
+function hitRects(rows, g, T, h) {
+  return rows.map((r, i) => `<rect class="hit" tabindex="0" data-i="${i}" x="${(g.P + g.slot * i).toFixed(1)}" y="${T}" width="${g.slot.toFixed(1)}" height="${h}" aria-label="${esc(tipText(r))}"/>`).join('');
+}
+function tipText(r) {
+  const pl = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+  return `${r.long}: ${pl(r.won, 'ganado', 'ganados')}, ${pl(r.lost, 'perdido', 'perdidos')}` + (r.rate == null ? ', sin cierres' : `, conversión ${pct(r.rate)}`) + (r.cum == null ? '' : `, acumulada ${pct(r.cum)}`);
+}
+function convChart(rows, g) {
+  const H = 200, T = 14, B = 30, ph = H - T - B, Y = (v) => T + ph * (1 - v), ticks = [];
+  const path = (get) => { let d = '', pen = false; rows.forEach((r, i) => { const v = get(r); if (v == null) { pen = false; return; } d += `${pen ? 'L' : 'M'}${g.X(i).toFixed(1)} ${Y(v).toFixed(1)}`; pen = true; }); return d; };
+  let s = `<svg class="tsvg" width="${g.W}" height="${H}" viewBox="0 0 ${g.W} ${H}" role="img" aria-label="Gráfico de líneas: conversión de cada mes y conversión acumulada. Los datos están en la vista Tabla.">`;
+  [0, 0.5, 1].forEach((v) => { ticks.push([Y(v), pct(v)]); s += `<line class="${v === 0 ? 'axis' : 'grid'}" x1="0" x2="${g.P + g.pw}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}"/>`; });
+  rows.forEach((r, i) => { s += `<text class="ax" x="${g.X(i).toFixed(1)}" y="${H - 10}" text-anchor="middle">${esc(r.label)}</text>`; });
+  s += `<path class="ln c2" d="${path((r) => r.cum)}"/><path class="ln c1" d="${path((r) => r.rate)}"/>`;
+  rows.forEach((r, i) => { if (r.rate != null) s += `<circle class="mk c1${r.closed < MIN_CLOSED ? ' few' : ''}" cx="${g.X(i).toFixed(1)}" cy="${Y(r.rate).toFixed(1)}" r="4.5"/>`; });
+  const li = rows.map((r) => r.cum != null).lastIndexOf(true);
+  if (li >= 0) s += `<circle class="mk c2" cx="${g.X(li).toFixed(1)}" cy="${Y(rows[li].cum).toFixed(1)}" r="4.5"/><text class="end" x="${(g.X(li) + 10).toFixed(1)}" y="${(Y(rows[li].cum) + 4).toFixed(1)}">${pct(rows[li].cum)}</text>`;
+  return chartRow(yAxisSvg(g, H, ticks), s + hitRects(rows, g, T, ph + 14) + '</svg>');
+}
+function barsChart(rows, g) {
+  const H = 160, T = 10, B = 30, ph = H - T - B, mx = Math.max(1, ...rows.map((r) => Math.max(r.won, r.lost))), ticks = [];
+  const step = mx <= 4 ? 1 : Math.ceil(mx / 4), top = Math.ceil(mx / step) * step, Y = (v) => T + ph * (1 - v / top);
+  const bw = Math.min(18, g.slot * 0.3), gap = 2;
+  const bar = (x, v, cls) => { // 4 px redondeado en la punta, base recta
+    if (!v) return ''; const y = Y(v), h = T + ph - y, r = Math.min(4, h, bw / 2);
+    return `<path class="${cls}" d="M${x.toFixed(1)} ${(y + h).toFixed(1)}V${(y + r).toFixed(1)}Q${x.toFixed(1)} ${y.toFixed(1)} ${(x + r).toFixed(1)} ${y.toFixed(1)}H${(x + bw - r).toFixed(1)}Q${(x + bw).toFixed(1)} ${y.toFixed(1)} ${(x + bw).toFixed(1)} ${(y + r).toFixed(1)}V${(y + h).toFixed(1)}Z"/>`;
+  };
+  let s = `<svg class="tsvg" width="${g.W}" height="${H}" viewBox="0 0 ${g.W} ${H}" role="img" aria-label="Gráfico de barras: clientes ganados y perdidos cada mes. Los datos están en la vista Tabla.">`;
+  for (let v = 0; v <= top; v += step) { ticks.push([Y(v), String(v)]); s += `<line class="${v === 0 ? 'axis' : 'grid'}" x1="0" x2="${g.P + g.pw}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}"/>`; }
+  rows.forEach((r, i) => { const cx = g.X(i); s += bar(cx - gap / 2 - bw, r.won, 'bar won') + bar(cx + gap / 2, r.lost, 'bar lost') + `<text class="ax" x="${cx.toFixed(1)}" y="${H - 10}" text-anchor="middle">${esc(r.label)}</text>`; });
+  return chartRow(yAxisSvg(g, H, ticks), s + hitRects(rows, g, T, ph + 14) + '</svg>');
+}
+function trendCard() {
+  if (!data.clients.length) return '';
+  const st = monthlyStats();
+  const head = `<div class="cardhead"><h2>Evolución mensual</h2>${st ? `<div class="seg"><button data-trend="grafico" class="${trendMode === 'grafico' ? 'on' : ''}">Gráfico</button><button data-trend="tabla" class="${trendMode === 'tabla' ? 'on' : ''}">Tabla</button></div>` : ''}</div>`;
+  if (!st) { trendRows = []; return `<div class="card trend" id="trend" style="margin-top:16px">${head}<p class="empty">Aún no has cerrado ningún cliente. Cuando marques uno como <b>Ganado</b> o <b>Perdido</b>, aquí verás cómo evoluciona tu conversión mes a mes.</p></div>`; }
+  trendRows = st.rows;
+  const note = `<p class="sub tnote">Cada cierre cuenta en el mes en que lo cerraste. Conversión = ganados ÷ (ganados + perdidos). <b>Punto hueco</b>: menos de ${MIN_CLOSED} cierres ese mes, dato poco fiable. «Acumulada» suma todos los cierres hasta ese mes.${st.approx ? ` ${st.approx} cierre${st.approx > 1 ? 's' : ''} antiguo${st.approx > 1 ? 's' : ''} no tiene${st.approx > 1 ? 'n' : ''} fecha exacta y usa${st.approx > 1 ? 'n' : ''} la de su última modificación.` : ''}</p>`;
+  if (trendMode === 'tabla') {
+    return `<div class="card trend tbl" id="trend" style="margin-top:16px">${head}<table><thead><tr><th>Mes</th><th>Ganados</th><th>Perdidos</th><th>Conversión</th><th class="hide-m">Acumulada</th><th class="hide-m">Ingresos</th></tr></thead><tbody>
+      ${[...st.rows].reverse().map((r) => `<tr><td><b>${esc(r.long)}</b></td><td>${r.won}</td><td>${r.lost}</td><td>${r.rate == null ? '—' : `${pct(r.rate)} <small class="sub">(${r.won}/${r.closed})${r.closed < MIN_CLOSED ? '*' : ''}</small>`}</td><td class="hide-m">${r.cum == null ? '—' : `${pct(r.cum)} <small class="sub">(${r.cw}/${r.cw + r.cl})</small>`}</td><td class="hide-m">${money(r.revenue)}</td></tr>`).join('')}</tbody></table>${note}</div>`;
+  }
+  const g = trendGeom(st.rows.length);
+  requestAnimationFrame(() => document.querySelectorAll('.trendscroll').forEach((e) => (e.scrollLeft = e.scrollWidth))); // lo más reciente a la vista
+  return `<div class="card trend" id="trend" style="margin-top:16px">${head}
+    <h3 class="ct">Conversión</h3>
+    <div class="legend"><span><i class="key c1"></i>Del mes</span><span><i class="key c2"></i>Acumulada</span><span><i class="ring"></i>Menos de ${MIN_CLOSED} cierres</span></div>
+    ${convChart(st.rows, g)}
+    <h3 class="ct" style="margin-top:14px">Cierres por mes</h3>
+    <div class="legend"><span><i class="key sq won"></i>Ganados</span><span><i class="key sq lost"></i>Perdidos</span></div>
+    ${barsChart(st.rows, g)}${note}</div>`;
+}
+/* tooltip compartido (también con teclado: cada mes es enfocable) */
+const tip = Object.assign(document.createElement('div'), { id: 'tip', className: 'tip', hidden: true });
+document.body.appendChild(tip);
+function showTip(hit, x, y) {
+  const r = trendRows[+hit.dataset.i]; if (!r) return;
+  tip.innerHTML = `<b>${esc(r.long)}</b><div><i class="key sq won"></i>Ganados <b>${r.won}</b> · <i class="key sq lost"></i>Perdidos <b>${r.lost}</b></div>
+    <div>Conversión del mes: <b>${r.rate == null ? '—' : pct(r.rate)}</b>${r.rate != null && r.closed < MIN_CLOSED ? ' <small>(pocos cierres)</small>' : ''}</div>
+    <div>Acumulada: <b>${r.cum == null ? '—' : pct(r.cum)}</b>${r.cum == null ? '' : ` <small>(${r.cw}/${r.cw + r.cl})</small>`}</div>
+    <div>Ingresos: <b>${money(r.revenue)}</b></div>`;
+  tip.hidden = false;
+  const w = tip.offsetWidth, h = tip.offsetHeight;
+  tip.style.left = Math.max(8, Math.min(x + 14, innerWidth - w - 8)) + 'px';
+  tip.style.top = Math.max(8, Math.min(y + 14, innerHeight - h - 8)) + 'px';
+}
+const hideTip = () => { tip.hidden = true; };
+$('#v-panel').addEventListener('pointerover', (e) => { const h = e.target.closest('.hit'); if (h) showTip(h, e.clientX, e.clientY); });
+$('#v-panel').addEventListener('pointermove', (e) => { const h = e.target.closest('.hit'); if (h) showTip(h, e.clientX, e.clientY); });
+$('#v-panel').addEventListener('pointerout', (e) => { if (e.target.closest('.hit')) hideTip(); });
+$('#v-panel').addEventListener('focusin', (e) => { const h = e.target.closest('.hit'); if (h) { const r = h.getBoundingClientRect(); showTip(h, r.left + r.width / 2, r.top); } });
+$('#v-panel').addEventListener('focusout', hideTip);
+document.addEventListener('pointerdown', (e) => { if (!e.target.closest('.hit')) hideTip(); });
+let syncing = false;
+$('#v-panel').addEventListener('scroll', (e) => { // los dos gráficos se desplazan a la vez, para que los meses queden alineados
+  if (syncing || !e.target.classList || !e.target.classList.contains('trendscroll')) return;
+  syncing = true; document.querySelectorAll('.trendscroll').forEach((o) => { if (o !== e.target) o.scrollLeft = e.target.scrollLeft; });
+  requestAnimationFrame(() => (syncing = false));
+}, true);
+let rsz = null;
+window.addEventListener('resize', () => { clearTimeout(rsz); rsz = setTimeout(() => { if (view === 'panel') renderPanel(); }, 150); });
+
 $('#v-panel').addEventListener('click', (e) => {
+  const sb = e.target.closest('[data-statsby]');
+  if (sb) { statsBy = sb.dataset.statsby; renderPanel(); return; }
+  const tr = e.target.closest('[data-trend]');
+  if (tr) { trendMode = tr.dataset.trend; renderPanel(); return; }
   const t = e.target.closest('[data-tsort]');
   if (t) { const k = t.dataset.tsort; tsort = tsort.k === k ? { k, dir: tsort.dir === 'asc' ? 'desc' : 'asc' } : { k, dir: k === 'label' ? 'asc' : 'desc' }; renderPanel(); return; }
-  const row = e.target.closest('tr[data-type]');
-  if (row) { // salta a Clientes filtrado por ese tipo
-    Object.assign(filt, { q: row.dataset.type, status: '', x: '' });
+  const row = e.target.closest('tr[data-q]');
+  if (row) { // salta a Clientes filtrado por ese tipo u origen
+    Object.assign(filt, { q: row.dataset.q, status: '', x: '' });
     go('clientes'); $('#f-q').value = filt.q; $('#f-s').value = ''; $('#f-x').value = '';
     renderClientesBody();
   }
@@ -257,7 +395,8 @@ function renderPanel() {
       <div class="t"><b>${esc(c.name)}</b><span>${esc(c.nextText || 'Sin descripción')}</span></div>${badge(c.status)}</div>`).join('')
       : '<p class="empty">Nada pendiente en los próximos 7 días 🎉</p>'}</div>
   </div>
-  ${typeCard()}
+  ${statsCard()}
+  ${trendCard()}
   <div class="card" style="margin-top:16px"><h2>Actividad reciente</h2>${activity.length ? activity.map(({ c, h }) => `
     <div class="rem" data-open="${c.id}"><span class="d">${fdate(h.date)}</span><div class="t"><b>${esc(c.name)} · ${esc(h.type)}</b><span>${esc(h.text)}</span></div></div>`).join('')
     : '<p class="empty">Aún no has registrado contactos.</p>'}</div>`;
@@ -278,7 +417,7 @@ const norm = (s) => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g,
 function filtered() {
   const q = norm(filt.q);
   const list = data.clients.filter((c) => (!filt.status || c.status === filt.status) && (!filt.x || QUICK[filt.x](c)) &&
-    (!q || norm([c.name, c.address, c.type, c.phone, c.soldSite].join(' ')).includes(q)));
+    (!q || norm([c.name, c.address, c.type, c.source, c.phone, c.soldSite].join(' ')).includes(q)));
   if (!filt.sort) return list.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   const { k, dir } = filt.sort, f = SORTS[k], m = dir === 'asc' ? 1 : -1;
   return list.sort((a, b) => {
@@ -299,8 +438,8 @@ function toCSV(rows) {
 }
 function exportCSV() {
   const list = filtered();
-  const head = ['Nombre', 'Tipo', 'Estado', 'Teléfono', 'Email', 'Web', 'Dirección', 'Valoración', 'Reseñas', 'Próxima acción (fecha)', 'Qué hacer', 'Web vendida / propuesta', 'Precio', 'Notas', 'Último contacto', 'Creado'];
-  const rows = list.map((c) => [c.name, c.type, SLABEL[c.status], c.phone, c.email, c.website, c.address, c.rating, c.ratingCount, c.nextDate, c.nextText, c.soldSite, c.price,
+  const head = ['Nombre', 'Tipo', 'Origen', 'Estado', 'Teléfono', 'Email', 'Web', 'Dirección', 'Valoración', 'Reseñas', 'Próxima acción (fecha)', 'Qué hacer', 'Web vendida / propuesta', 'Precio', 'Notas', 'Último contacto', 'Creado'];
+  const rows = list.map((c) => [c.name, c.type, c.source, SLABEL[c.status], c.phone, c.email, c.website, c.address, c.rating, c.ratingCount, c.nextDate, c.nextText, c.soldSite, c.price,
     c.notes, c.contacts.map((h) => h.date).sort().pop() || '', (c.createdAt || '').slice(0, 10)]);
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([toCSV([head, ...rows])], { type: 'text/csv;charset=utf-8' }));
@@ -424,6 +563,7 @@ function touchDrag(body) {
 }
 function setStatus(c, s) {
   c.status = s;
+  c.closedAt = s === 'ganado' || s === 'perdido' ? today() : ''; // fecha del cierre, para la evolución mensual
   c.contacts.unshift({ id: uid(), date: today(), type: 'Estado', text: `Cambió a «${SLABEL[s]}»` });
   touch(c);
 }
@@ -440,7 +580,7 @@ function openClient(id) {
     <button class="btn sm" data-act="close" aria-label="Cerrar">✕</button></div>
   <div class="pipe" id="d-pipe">${STATUSES.map(([s, l]) => `<button data-s="${s}" class="${c.status === s ? 'on' : ''}" style="${c.status === s ? `background:var(--s-${s})` : ''}">${l}</button>`).join('')}</div>
   <div class="card sec"><h2>Contacto</h2><div class="f">
-    ${field('phone', 'Teléfono', 'tel')}${field('email', 'Email', 'email')}${field('website', 'Web actual', 'url')}${field('type', 'Tipo de negocio')}${field('address', 'Dirección', 'text', 'full')}
+    ${field('phone', 'Teléfono', 'tel')}${field('email', 'Email', 'email')}${field('website', 'Web actual', 'url')}${field('type', 'Tipo de negocio')}${field('address', 'Dirección', 'text', 'full')}${field('source', 'Origen (de dónde salió este cliente)', 'text', 'full')}
     <div class="full quick"><button class="btn sm" data-act="call">📞 Llamar</button><button class="btn sm" data-act="wa">💬 WhatsApp</button><button class="btn sm" data-act="mail">✉ Email</button>
     <span>${c.lat != null ? `<a href="https://www.google.com/maps/search/?api=1&query=${c.lat},${c.lng}${c.placeId ? '&query_place_id=' + encodeURIComponent(c.placeId) : ''}" target="_blank" rel="noopener">Ver en Google Maps ↗</a>` : ''} ${safeUrl(c.website) ? `<a href="${esc(c.website)}" target="_blank" rel="noopener" style="margin-left:10px">Abrir web ↗</a>` : ''}</span></div></div></div>
   <div class="card sec"><h2>Mensaje</h2>
@@ -521,7 +661,7 @@ document.addEventListener('click', (e) => {
   if (e.target.closest('#drawer')) return;
   const o = e.target.closest('[data-open]'); if (o) { openClient(o.dataset.open); return; }
   if (e.target.closest('[data-act="new"]')) {
-    draft = newClient(); openClient(draft.id);
+    draft = newClient({ source: 'Manual' }); openClient(draft.id);
     $('#drawer [data-k="name"]').focus();
   }
 });
@@ -621,7 +761,7 @@ async function runSearch(kind) {
     if (area) { const bounds = map.getBounds(); if (bounds) req.locationRestriction = bounds; }
     const { places } = await Place.searchByText(req);
     searches++;
-    const fresh = places.map((p) => toResult(p, type));
+    const fresh = places.map((p) => ({ ...toResult(p, type), source: area ? `${type} · zona del mapa` : `${type} en ${zone}` }));
     if (area) {
       const have = new Set(found.map((r) => r.placeId));
       const added = fresh.filter((r) => !have.has(r.placeId));

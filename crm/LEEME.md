@@ -27,6 +27,8 @@ Sin clave, todo funciona salvo el buscador (puedes añadir clientes a mano).
 - **Avisos:** un contador rojo en «Panel» con las acciones vencidas y las de hoy, y un aviso al abrir el CRM (se silencia con «Ver» o ✕ hasta mañana).
 - **Tablero en el móvil:** mantén pulsada una tarjeta (~0,35 s) y arrástrala a otra columna; cerca de los bordes el tablero se desplaza solo. Con el ratón se arrastra como siempre.
 - **Conversión por tipo de negocio** (en el Panel): por cada tipo, clientes, contactados, ganados, perdidos, conversión (ganados ÷ cerrados) e ingresos. Agrupa sin distinguir mayúsculas ni acentos, avisa con `*` cuando hay menos de 5 cierres y al pulsar un tipo te lleva a sus clientes.
+- **Origen de cada cliente:** al guardar desde Buscar se apunta la búsqueda de la que salió («joyería en Madrid», «joyería · zona del mapa»); los que creas a mano son «Manual». Se edita en la ficha, y en el Panel puedes alternar la conversión **Por tipo / Por origen** para ver qué búsquedas rinden más.
+- **Evolución mensual** (en el Panel): conversión de cada mes y acumulada (líneas, una sola escala) y cierres ganados/perdidos por mes (barras), hasta los últimos 12 meses. Pasa el ratón o el foco del teclado por un mes para ver el detalle, o pulsa «Tabla» para verlo como tabla. Un cierre cuenta en el mes en que marcaste el cliente como Ganado o Perdido (se guarda `closedAt`); los cierres antiguos usan la fecha del historial o, si no la hay, la de la última modificación, y se avisa. Los puntos huecos son meses con menos de 3 cierres.
 - **Lista de clientes:** ordena pulsando las cabeceras, filtra por situación (acción vencida, sin próxima acción, sin web propia) y exporta lo que ves a CSV (abre bien en Excel en español).
 
 ## Datos y privacidad

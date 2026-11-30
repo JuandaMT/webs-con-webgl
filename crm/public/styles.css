@@ -122,3 +122,25 @@ tr.tot td{border-top:2px solid var(--line);background:#faf9f6}
 .rate{position:relative;display:inline-block;min-width:96px;padding-bottom:8px}.rate small{color:var(--mut)}
 .rate i{position:absolute;left:0;bottom:0;height:4px;border-radius:4px;background:var(--s-ganado)}.rate.few i{background:#c9c7d1}
 @media(max-width:900px){.tbl th,.tbl td{padding:10px 7px}.tbl th{font-size:11px}}
+
+/* estadísticas y gráficos del panel */
+.cardhead{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:14px 12px 0}.cardhead h2{margin:0}
+.trend{padding:0 0 14px}.trend>*:not(.cardhead):not(.tbl){margin-left:18px;margin-right:18px}.trend .empty{padding:18px 0}
+.trend.tbl{padding-bottom:0}.trend.tbl>p.sub{margin:0!important;padding:8px 12px 12px}
+.ct{font-size:13px;margin:14px 0 4px;color:var(--ink)}
+.legend{display:flex;gap:16px;flex-wrap:wrap;font-size:13px;color:var(--mut);margin-bottom:4px}.legend span{display:inline-flex;align-items:center;gap:6px}
+.key{display:inline-block;width:16px;height:3px;border-radius:2px;vertical-align:middle}.key.sq{width:10px;height:10px;border-radius:3px}
+.ring{display:inline-block;width:9px;height:9px;border-radius:50%;border:2px solid var(--c1);background:#fff}
+.c1.key{background:var(--c1)}.c2.key{background:var(--c2)}.won.key{background:var(--won)}.lost.key{background:var(--lost)}
+.trend,.tip{--c1:#257de0;--c2:#f47230;--won:#008a17;--lost:#ec4647}
+.trendscroll{overflow-x:auto;padding-bottom:2px}.tsvg{display:block}
+.tsvg .grid{stroke:#e7e7e7;stroke-width:1}.tsvg .axis{stroke:#c2c2c2;stroke-width:1}
+.tsvg .ax,.yax .ax{font-size:11px;fill:#666}.tsvg .end{font-size:12px;font-weight:600;fill:var(--ink)}
+.tsvg .ln{fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.tsvg .ln.c1{stroke:var(--c1)}.tsvg .ln.c2{stroke:var(--c2)}
+.tsvg .mk{stroke:#fff;stroke-width:2}.tsvg .mk.c1{fill:var(--c1)}.tsvg .mk.c2{fill:var(--c2)}.tsvg .mk.c1.few{fill:#fff;stroke:var(--c1)}
+.tsvg .bar.won{fill:var(--won)}.tsvg .bar.lost{fill:var(--lost)}
+.tsvg .hit{fill:transparent;cursor:default;outline:none}.tsvg .hit:hover,.tsvg .hit:focus{fill:rgba(25,25,25,.05)}.tsvg .hit:focus-visible{stroke:var(--acc);stroke-width:2}
+.tip{position:fixed;z-index:80;background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:var(--sh);padding:10px 12px;font-size:13px;line-height:1.6;pointer-events:none;max-width:280px}
+.tip small{color:var(--mut)}.tip .key.sq{margin:0 4px 0 0}
+.trend .cardhead{padding:14px 18px 0}.tnote{font-size:13px;margin:10px 18px 0!important}.trend.tbl .tnote{margin:0!important}
+.trendrow{display:flex}.yax{flex:none}.trendrow .trendscroll{flex:1;min-width:0}
