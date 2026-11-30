@@ -25,7 +25,7 @@ let data = { clients: [] };
 let view = 'panel';
 let openId = null;
 let draft = null; // cliente nuevo aún sin datos: no se guarda hasta que se edita algo
-const filt = { q: '', status: '', mode: 'lista' };
+const filt = { q: '', status: '', mode: 'lista', x: '', sort: null };
 
 /* ---------- persistencia ---------- */
 // En local (node server.js) no hay contraseña ni versiones. En Netlify la API pide sesión (token) y X-Rev.
@@ -159,11 +159,47 @@ function renderPanel() {
 }
 
 /* ---------- clientes: lista / tablero ---------- */
+const isOpen = (c) => !['ganado', 'perdido'].includes(c.status);
+const QUICK = {
+  vencida: (c) => isOpen(c) && c.nextDate && c.nextDate < today(),
+  sinaccion: (c) => isOpen(c) && !c.nextDate,
+  sinweb: (c) => webKind(c) !== 'own',
+};
+const SORTS = { // cada función devuelve un valor comparable; null/'' van siempre al final
+  name: (c) => c.name.toLowerCase(), status: (c) => STATUSES.findIndex(([s]) => s === c.status),
+  next: (c) => c.nextDate || null, price: (c) => (c.price == null ? null : +c.price),
+};
 function filtered() {
   const q = filt.q.trim().toLowerCase();
-  return data.clients.filter((c) => (!filt.status || c.status === filt.status) &&
-    (!q || [c.name, c.address, c.type, c.phone, c.soldSite].join(' ').toLowerCase().includes(q)))
-    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  const list = data.clients.filter((c) => (!filt.status || c.status === filt.status) && (!filt.x || QUICK[filt.x](c)) &&
+    (!q || [c.name, c.address, c.type, c.phone, c.soldSite].join(' ').toLowerCase().includes(q)));
+  if (!filt.sort) return list.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  const { k, dir } = filt.sort, f = SORTS[k], m = dir === 'asc' ? 1 : -1;
+  return list.sort((a, b) => {
+    const x = f(a), y = f(b);
+    if (x == null && y == null) return 0; if (x == null) return 1; if (y == null) return -1;
+    return (typeof x === 'string' ? x.localeCompare(y, 'es') : x - y) * m;
+  });
+}
+
+/* ---------- exportar a CSV (separador «;» y BOM: se abre bien en Excel en español) ---------- */
+function toCSV(rows) {
+  const cell = (v) => {
+    let t = String(v ?? '');
+    if (/^[=@\t\r]/.test(t) || /^[+-][^\d\s()]/.test(t)) t = "'" + t; // evita fórmulas en Excel
+    return /[";\n\r]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t;
+  };
+  return '\ufeff' + rows.map((r) => r.map(cell).join(';')).join('\r\n');
+}
+function exportCSV() {
+  const list = filtered();
+  const head = ['Nombre', 'Tipo', 'Estado', 'Teléfono', 'Web', 'Dirección', 'Valoración', 'Reseñas', 'Próxima acción (fecha)', 'Qué hacer', 'Web vendida / propuesta', 'Precio', 'Notas', 'Último contacto', 'Creado'];
+  const rows = list.map((c) => [c.name, c.type, SLABEL[c.status], c.phone, c.website, c.address, c.rating, c.ratingCount, c.nextDate, c.nextText, c.soldSite, c.price,
+    c.notes, c.contacts.map((h) => h.date).sort().pop() || '', (c.createdAt || '').slice(0, 10)]);
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([toCSV([head, ...rows])], { type: 'text/csv;charset=utf-8' }));
+  a.download = `clientes-${today()}.csv`; a.click(); URL.revokeObjectURL(a.href);
+  toast(`${list.length} cliente${list.length === 1 ? '' : 's'} exportado${list.length === 1 ? '' : 's'}`);
 }
 function renderClientes() {
   const el = $('#v-clientes');
@@ -173,10 +209,20 @@ function renderClientes() {
       <button class="btn primary" data-act="new">+ Nuevo cliente</button></header>
       <div class="tools"><input id="f-q" type="search" placeholder="Buscar por nombre, zona, teléfono…" aria-label="Buscar clientes">
       <select id="f-s" aria-label="Filtrar por estado"><option value="">Todos los estados</option>${STATUSES.map(([s, l]) => `<option value="${s}">${l}</option>`).join('')}</select>
-      <div class="seg"><button data-mode="lista">Lista</button><button data-mode="tablero">Tablero</button></div></div>
+      <select id="f-x" aria-label="Filtro rápido"><option value="">Cualquier situación</option><option value="vencida">Acción vencida</option><option value="sinaccion">Sin próxima acción</option><option value="sinweb">Sin web propia</option></select>
+      <div class="seg"><button data-mode="lista">Lista</button><button data-mode="tablero">Tablero</button></div>
+      <button class="btn" id="csv" title="Descarga en CSV los clientes que estás viendo">Exportar CSV</button></div>
       <div id="c-body"></div>`;
     $('#f-q').oninput = (e) => { filt.q = e.target.value; renderClientesBody(); };
     $('#f-s').onchange = (e) => { filt.status = e.target.value; renderClientesBody(); };
+    $('#f-x').onchange = (e) => { filt.x = e.target.value; renderClientesBody(); };
+    $('#csv').onclick = exportCSV;
+    $('#c-body').addEventListener('click', (e) => {
+      const th = e.target.closest('[data-sort]'); if (!th) return;
+      const k = th.dataset.sort, cur = filt.sort;
+      filt.sort = cur && cur.k === k ? (cur.dir === 'asc' ? { k, dir: 'desc' } : null) : { k, dir: k === 'price' ? 'desc' : 'asc' };
+      renderClientesBody();
+    });
     el.querySelector('.seg').onclick = (e) => { const b = e.target.closest('button'); if (b) { filt.mode = b.dataset.mode; renderClientesBody(); } };
   }
   renderClientesBody();
@@ -187,8 +233,12 @@ function renderClientesBody() {
   document.querySelectorAll('#v-clientes .seg button').forEach((b) => b.classList.toggle('on', b.dataset.mode === filt.mode));
   const body = $('#c-body');
   if (!data.clients.length) { body.innerHTML = '<div class="card empty">Aún no tienes clientes. Usa <b>Buscar</b> para encontrar negocios o añade uno manualmente.</div>'; return; }
+  const th = (k, label, cls = '') => {
+    const on = filt.sort && filt.sort.k === k;
+    return `<th class="${cls}" aria-sort="${on ? (filt.sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}"><button class="thb" data-sort="${k}">${label}${on ? (filt.sort.dir === 'asc' ? ' ▲' : ' ▼') : ''}</button></th>`;
+  };
   if (filt.mode === 'lista') {
-    body.innerHTML = `<div class="card tbl"><table><thead><tr><th>Negocio</th><th>Estado</th><th class="hide-m">Teléfono</th><th class="hide-m">Próxima acción</th><th class="hide-m">Precio</th></tr></thead><tbody>
+    body.innerHTML = `<div class="card tbl"><table><thead><tr>${th('name', 'Negocio')}${th('status', 'Estado')}<th class="hide-m">Teléfono</th>${th('next', 'Próxima acción', 'hide-m')}${th('price', 'Precio', 'hide-m')}</tr></thead><tbody>
       ${list.map((c) => `<tr class="row" data-open="${c.id}"><td class="nm"><b>${esc(c.name)}</b><span>${esc(c.type || c.address)}</span></td><td>${badge(c.status)}</td>
       <td class="hide-m">${esc(c.phone) || '—'}</td><td class="hide-m" ${c.nextDate && c.nextDate < t ? 'style="color:#dc2626"' : ''}>${c.nextDate ? fdate(c.nextDate) + ' · ' + esc(c.nextText) : '—'}</td><td class="hide-m">${money(c.price)}</td></tr>`).join('')}
       </tbody></table>${list.length ? '' : '<p class="empty">Sin resultados.</p>'}</div>`;

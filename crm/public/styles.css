@@ -107,3 +107,4 @@ label{display:block;font-size:12px;color:var(--mut);font-weight:600;margin-botto
 .login form{width:min(340px,100%);display:grid;gap:12px}
 .login .brand{padding:0}.login .sub{margin:0}
 .err{color:#b91c1c;margin:0;min-height:1.4em;font-size:14px}
+.thb{all:unset;cursor:pointer;font:inherit;text-transform:inherit;letter-spacing:inherit;color:inherit;border-radius:4px}.thb:hover{color:var(--ink)}.thb:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
