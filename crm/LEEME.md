@@ -26,6 +26,7 @@ Sin clave, todo funciona salvo el buscador (puedes añadir clientes a mano).
 - **Mensajes:** en la ficha eliges una plantilla y se rellena con los datos del cliente (`{nombre}`, `{tipo}`, `{saludo}`, `{tu_nombre}`, `{web_actual}`, `{web_propuesta}`, `{precio}`). Lo que falte sale como `[campo]` para completarlo antes de enviar. Al abrir WhatsApp o el correo se anota en el historial y un prospecto pasa a «Contactado». Las plantillas y tu nombre se editan en **Ajustes → Mensajes** y se guardan con tus datos.
 - **Avisos:** un contador rojo en «Panel» con las acciones vencidas y las de hoy, y un aviso al abrir el CRM (se silencia con «Ver» o ✕ hasta mañana).
 - **Tablero en el móvil:** mantén pulsada una tarjeta (~0,35 s) y arrástrala a otra columna; cerca de los bordes el tablero se desplaza solo. Con el ratón se arrastra como siempre.
+- **Conversión por tipo de negocio** (en el Panel): por cada tipo, clientes, contactados, ganados, perdidos, conversión (ganados ÷ cerrados) e ingresos. Agrupa sin distinguir mayúsculas ni acentos, avisa con `*` cuando hay menos de 5 cierres y al pulsar un tipo te lleva a sus clientes.
 - **Lista de clientes:** ordena pulsando las cabeceras, filtra por situación (acción vencida, sin próxima acción, sin web propia) y exporta lo que ves a CSV (abre bien en Excel en español).
 
 ## Datos y privacidad

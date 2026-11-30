@@ -173,6 +173,57 @@ function render() {
 }
 
 /* ---------- panel ---------- */
+/* ---------- estadísticas por tipo de negocio ---------- */
+// Agrupa sin distinguir mayúsculas ni acentos («Joyería» = «joyeria»). Conversión = ganados ÷ (ganados + perdidos).
+const FEW_CLOSED = 5; // con menos cierres que esto, la tasa es poco fiable
+let tsort = { k: 'n', dir: 'desc' };
+const TSORT = { label: (e) => norm(e.label), n: (e) => e.n, reached: (e) => e.reached, won: (e) => e.won, lost: (e) => e.lost, rate: (e) => e.rate, revenue: (e) => e.revenue };
+function typeStats() {
+  const g = new Map();
+  data.clients.forEach((c) => {
+    const key = norm(c.type), e = g.get(key) || { key, names: new Map(), n: 0, reached: 0, won: 0, lost: 0, revenue: 0 };
+    const nm = (c.type || '').trim(); if (nm) e.names.set(nm, (e.names.get(nm) || 0) + 1);
+    e.n++; if (c.status !== 'prospecto') e.reached++;
+    if (c.status === 'ganado') { e.won++; e.revenue += +c.price || 0; } else if (c.status === 'perdido') e.lost++;
+    g.set(key, e);
+  });
+  return [...g.values()].map((e) => ({ ...e, label: e.key ? [...e.names.entries()].sort((a, b) => b[1] - a[1])[0][0] : 'Sin tipo',
+    closed: e.won + e.lost, rate: e.won + e.lost ? e.won / (e.won + e.lost) : null }));
+}
+function typeCard() {
+  if (!data.clients.length) return '';
+  const rows = typeStats(), f = TSORT[tsort.k], m = tsort.dir === 'asc' ? 1 : -1;
+  rows.sort((a, b) => {
+    const x = f(a), y = f(b);
+    if (x == null && y == null) return 0; if (x == null) return 1; if (y == null) return -1;
+    return (typeof x === 'string' ? x.localeCompare(y, 'es') : x - y) * m || b.n - a.n;
+  });
+  const tot = rows.reduce((a, e) => ({ n: a.n + e.n, reached: a.reached + e.reached, won: a.won + e.won, lost: a.lost + e.lost, revenue: a.revenue + e.revenue }), { n: 0, reached: 0, won: 0, lost: 0, revenue: 0 });
+  const rate = (e) => { // «67% (2/3)» + barra; * si hay pocos cierres
+    const closed = e.won + e.lost; if (!closed) return '<span class="sub">—</span>';
+    const r = e.won / closed, few = closed < FEW_CLOSED;
+    return `<span class="rate ${few ? 'few' : ''}" title="${e.won} ganados de ${closed} cerrados${few ? ' · pocos cierres, dato poco fiable' : ''}"><b>${Math.round(r * 100)}%</b> <small>(${e.won}/${closed})${few ? '*' : ''}</small><i style="width:${r * 100}%"></i></span>`;
+  };
+  const th = (k, label, cls = '') => {
+    const on = tsort.k === k;
+    return `<th class="${cls}" aria-sort="${on ? (tsort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}"><button class="thb" data-tsort="${k}">${label}${on ? (tsort.dir === 'asc' ? ' ▲' : ' ▼') : ''}</button></th>`;
+  };
+  return `<div class="card tbl" style="margin-top:16px"><h2 style="padding:14px 12px 0">Conversión por tipo de negocio</h2>
+    <table><thead><tr>${th('label', 'Tipo')}${th('n', 'Clientes')}${th('reached', 'Contactados', 'hide-m')}${th('won', 'Ganados')}${th('lost', 'Perdidos', 'hide-m')}${th('rate', 'Conversión')}${th('revenue', 'Ingresos', 'hide-m')}</tr></thead><tbody>
+    ${rows.map((e) => `<tr class="${e.key ? 'row' : ''}" ${e.key ? `data-type="${esc(e.label)}" title="Ver los clientes de este tipo"` : ''}><td><b>${esc(e.label)}</b></td><td>${e.n}</td><td class="hide-m">${e.reached}</td><td>${e.won}</td><td class="hide-m">${e.lost}</td><td>${rate(e)}</td><td class="hide-m">${money(e.revenue)}</td></tr>`).join('')}
+    <tr class="tot"><td><b>Total</b></td><td>${tot.n}</td><td class="hide-m">${tot.reached}</td><td>${tot.won}</td><td class="hide-m">${tot.lost}</td><td>${rate(tot)}</td><td class="hide-m">${money(tot.revenue)}</td></tr></tbody></table>
+    <p class="sub" style="padding:8px 12px 12px;font-size:13px">Conversión = ganados ÷ (ganados + perdidos). Contactados = cualquiera que ya no sea prospecto. <b>*</b> Menos de ${FEW_CLOSED} cierres: tómalo con cautela. Pulsa un tipo para ver sus clientes.</p></div>`;
+}
+$('#v-panel').addEventListener('click', (e) => {
+  const t = e.target.closest('[data-tsort]');
+  if (t) { const k = t.dataset.tsort; tsort = tsort.k === k ? { k, dir: tsort.dir === 'asc' ? 'desc' : 'asc' } : { k, dir: k === 'label' ? 'asc' : 'desc' }; renderPanel(); return; }
+  const row = e.target.closest('tr[data-type]');
+  if (row) { // salta a Clientes filtrado por ese tipo
+    Object.assign(filt, { q: row.dataset.type, status: '', x: '' });
+    go('clientes'); $('#f-q').value = filt.q; $('#f-s').value = ''; $('#f-x').value = '';
+    renderClientesBody();
+  }
+});
 function renderPanel() {
   const cs = data.clients;
   const n = (s) => cs.filter((c) => c.status === s).length;
@@ -206,6 +257,7 @@ function renderPanel() {
       <div class="t"><b>${esc(c.name)}</b><span>${esc(c.nextText || 'Sin descripción')}</span></div>${badge(c.status)}</div>`).join('')
       : '<p class="empty">Nada pendiente en los próximos 7 días 🎉</p>'}</div>
   </div>
+  ${typeCard()}
   <div class="card" style="margin-top:16px"><h2>Actividad reciente</h2>${activity.length ? activity.map(({ c, h }) => `
     <div class="rem" data-open="${c.id}"><span class="d">${fdate(h.date)}</span><div class="t"><b>${esc(c.name)} · ${esc(h.type)}</b><span>${esc(h.text)}</span></div></div>`).join('')
     : '<p class="empty">Aún no has registrado contactos.</p>'}</div>`;
@@ -222,10 +274,11 @@ const SORTS = { // cada función devuelve un valor comparable; null/'' van siemp
   name: (c) => c.name.toLowerCase(), status: (c) => STATUSES.findIndex(([s]) => s === c.status),
   next: (c) => c.nextDate || null, price: (c) => (c.price == null ? null : +c.price),
 };
+const norm = (s) => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 function filtered() {
-  const q = filt.q.trim().toLowerCase();
+  const q = norm(filt.q);
   const list = data.clients.filter((c) => (!filt.status || c.status === filt.status) && (!filt.x || QUICK[filt.x](c)) &&
-    (!q || [c.name, c.address, c.type, c.phone, c.soldSite].join(' ').toLowerCase().includes(q)));
+    (!q || norm([c.name, c.address, c.type, c.phone, c.soldSite].join(' ')).includes(q)));
   if (!filt.sort) return list.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   const { k, dir } = filt.sort, f = SORTS[k], m = dir === 'asc' ? 1 : -1;
   return list.sort((a, b) => {
