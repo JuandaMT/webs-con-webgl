@@ -27,9 +27,19 @@
         <input id="q-type" placeholder="Tipo de negocio (ej. inmobiliaria, joyería, cafetería)" required>
         <input id="q-zone" placeholder="Zona (ej. Chapinero, Bogotá)" required>
         <button class="btn primary" id="q-go">Buscar</button>
+        <button type="button" class="btn" id="q-area" title="Busca solo el tipo de negocio dentro del mapa visible y suma los resultados nuevos a la lista">En esta zona del mapa</button>
       </form>
       <div class="searchgrid">
-        <div id="results" class="results"><p class="empty">Los resultados aparecerán aquí.</p></div>
+        <div class="rescol">
+          <div id="res-bar" class="resbar" hidden>
+            <div class="rb1">
+              <select id="f-web" aria-label="Filtrar por web"><option value="">Todos (con y sin web)</option><option value="sin">Sin web propia (o solo redes)</option><option value="con">Con web propia</option></select>
+              <select id="f-sort" aria-label="Ordenar"><option value="">Orden de Google</option><option value="rating">Mejor valoración</option><option value="reviews">Más reseñas</option></select>
+            </div>
+            <div class="rb2"><span id="res-count" class="grow"></span><button type="button" class="btn sm" id="sel-all">Elegir todos</button><button type="button" class="btn primary sm" id="save-sel" disabled>Guardar elegidos (0)</button></div>
+          </div>
+          <div id="results" class="results"><p class="empty">Los resultados aparecerán aquí.</p></div>
+        </div>
         <div class="mapwrap"><div id="map"></div></div>
       </div>
     </section>

@@ -307,20 +307,27 @@ function renderAjustes() {
 }
 
 /* ---------- buscador Google Maps (Places API nueva) ---------- */
-let map = null, mapsReady = null, results = [], markers = [], hlIdx = -1;
+// found = todo lo encontrado (se acumula al buscar «en esta zona»); results = lo que se ve tras filtrar y ordenar.
+let map = null, mapsReady = null, found = [], results = [], markers = [], hlIdx = -1, searches = 0;
+const sel = new Set(); // placeId elegidos para guardar en bloque
+const SOCIAL = /(^|\.)(facebook\.com|fb\.com|fb\.me|instagram\.com|linktr\.ee|linktree\.com|tiktok\.com|twitter\.com|x\.com|wa\.me|whatsapp\.com|youtube\.com|youtu\.be|linkedin\.com|business\.site|g\.page|goo\.gl|google\.com)$/i;
+// 'none' = sin web, 'social' = solo redes/ficha de Google, 'own' = web propia
+const webKind = (r) => { const u = safeUrl(r.website); if (!u) return 'none'; try { return SOCIAL.test(new URL(u).hostname) ? 'social' : 'own'; } catch { return 'own'; } };
+const SEARCH_FIELDS = ['id', 'displayName', 'formattedAddress', 'location', 'nationalPhoneNumber', 'websiteURI', 'rating', 'userRatingCount', 'primaryTypeDisplayName'];
 
 function initMaps() {
   const setup = $('#map-setup');
+  const lock = (off) => { $('#q-go').disabled = off; $('#q-area').disabled = off; };
   if (!CFG.googleMapsKey || CFG.googleMapsKey.startsWith('PEGA_')) {
     setup.hidden = false;
     setup.innerHTML = '<b>Falta la clave de Google Maps.</b> Pon tu clave (APIs: Maps JavaScript y Places API (New)) en <code>crm/config.local.js</code> (local) o en la variable <code>GOOGLE_MAPS_KEY</code> (Netlify). Mientras tanto puedes añadir clientes manualmente.';
-    $('#q-go').disabled = true; return;
+    lock(true); return;
   }
-  setup.hidden = true; $('#q-go').disabled = false;
+  setup.hidden = true; lock(false);
   if (!mapsReady) {
     mapsReady = new Promise((res, rej) => {
       window.__gmReady = res;
-      window.gm_authFailure = () => { setup.hidden = false; setup.innerHTML = '<b>Google rechazó la clave.</b> Revisa que esté activa, que tenga habilitadas las APIs y que permita <code>localhost</code>.'; };
+      window.gm_authFailure = () => { setup.hidden = false; setup.innerHTML = '<b>Google rechazó la clave.</b> Revisa que esté activa, que tenga habilitadas las APIs y que permita este dominio (<code>localhost</code> o el de tu sitio en Netlify).'; };
       const s = document.createElement('script');
       s.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(CFG.googleMapsKey)}&v=weekly&loading=async&language=${CFG.language}${CFG.region ? '&region=' + CFG.region : ''}&callback=__gmReady`;
       s.async = true; s.onerror = () => rej(new Error('No se pudo cargar Google Maps'));
@@ -333,46 +340,88 @@ function initMaps() {
   }
 }
 
-$('#search-form').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  await mapsReady; if (!map) return;
-  const type = $('#q-type').value.trim(), zone = $('#q-zone').value.trim();
-  const go = $('#q-go'), box = $('#results');
-  go.disabled = true; go.textContent = 'Buscando…';
-  try {
-    const { Place } = google.maps.places;
-    const { places } = await Place.searchByText({
-      textQuery: `${type} en ${zone}`, language: CFG.language, region: CFG.region || undefined, maxResultCount: 20,
-      fields: ['id', 'displayName', 'formattedAddress', 'location', 'nationalPhoneNumber', 'websiteURI', 'rating', 'userRatingCount', 'primaryTypeDisplayName'],
-    });
-    results = places.map((p) => ({
-      placeId: p.id, name: p.displayName || '', address: p.formattedAddress || '', phone: p.nationalPhoneNumber || '',
-      website: p.websiteURI || '', rating: p.rating ?? null, ratingCount: p.userRatingCount ?? null,
-      type: p.primaryTypeDisplayName || type, lat: p.location?.lat(), lng: p.location?.lng(),
-    }));
-    drawResults(true);
-    if (!results.length) box.innerHTML = '<p class="empty">Sin resultados. Prueba con otro tipo o zona.</p>';
-  } catch (err) {
-    box.innerHTML = `<p class="empty">Error de búsqueda: ${esc(err.message || err)}.<br>Comprueba que «Places API (New)» está habilitada para tu clave.</p>`;
-  } finally { go.disabled = false; go.textContent = 'Buscar'; }
+const toResult = (p, type) => ({
+  placeId: p.id, name: p.displayName || '', address: p.formattedAddress || '', phone: p.nationalPhoneNumber || '',
+  website: p.websiteURI || '', rating: p.rating ?? null, ratingCount: p.userRatingCount ?? null,
+  type: p.primaryTypeDisplayName || type, lat: p.location?.lat(), lng: p.location?.lng(),
 });
 
+// kind 'zona': «tipo en zona» (reemplaza resultados). kind 'area': solo el tipo, dentro del mapa visible (suma a lo ya encontrado).
+async function runSearch(kind) {
+  await mapsReady; if (!map) return;
+  const type = $('#q-type').value.trim(), zone = $('#q-zone').value.trim();
+  if (!type) { $('#q-type').focus(); return; }
+  const area = kind === 'area';
+  const btn = area ? $('#q-area') : $('#q-go'), label = btn.textContent;
+  $('#q-go').disabled = $('#q-area').disabled = true; btn.textContent = 'Buscando…';
+  try {
+    const { Place } = google.maps.places;
+    const req = { textQuery: area ? type : `${type} en ${zone}`, language: CFG.language, region: CFG.region || undefined, maxResultCount: 20, fields: SEARCH_FIELDS };
+    if (area) { const bounds = map.getBounds(); if (bounds) req.locationRestriction = bounds; }
+    const { places } = await Place.searchByText(req);
+    searches++;
+    const fresh = places.map((p) => toResult(p, type));
+    if (area) {
+      const have = new Set(found.map((r) => r.placeId));
+      const added = fresh.filter((r) => !have.has(r.placeId));
+      found = found.concat(added);
+      toast(`${added.length} nuevos${fresh.length - added.length ? ` (${fresh.length - added.length} ya estaban)` : ''}`);
+    } else { found = fresh; sel.clear(); }
+    applyView(!area);
+  } catch (err) {
+    $('#results').innerHTML = `<p class="empty">Error de búsqueda: ${esc(err.message || err)}.<br>Comprueba que «Places API (New)» está habilitada para tu clave.</p>`;
+  } finally { $('#q-go').disabled = $('#q-area').disabled = false; btn.textContent = label; }
+}
+$('#search-form').addEventListener('submit', (e) => { e.preventDefault(); runSearch('zona'); });
+$('#q-area').addEventListener('click', () => runSearch('area'));
+
+// Filtra por web y ordena lo encontrado; luego repinta lista y mapa.
+function applyView(fit) {
+  const w = $('#f-web').value, so = $('#f-sort').value;
+  let v = found.filter((r) => (w === 'sin' ? webKind(r) !== 'own' : w === 'con' ? webKind(r) === 'own' : true));
+  if (so === 'rating') v = [...v].sort((a, b) => (b.rating ?? -1) - (a.rating ?? -1) || (b.ratingCount ?? 0) - (a.ratingCount ?? 0));
+  if (so === 'reviews') v = [...v].sort((a, b) => (b.ratingCount ?? 0) - (a.ratingCount ?? 0));
+  results = v; hlIdx = -1;
+  drawResults(fit);
+}
+$('#f-web').onchange = $('#f-sort').onchange = () => applyView(true);
+
 const isSaved = (r) => data.clients.some((c) => c.placeId && c.placeId === r.placeId);
+const pickable = () => results.filter((r) => !isSaved(r));
+function updateBar() {
+  $('#res-bar').hidden = !found.length;
+  const picked = pickable().filter((r) => sel.has(r.placeId)).length;
+  $('#res-count').textContent = `${results.length} de ${found.length} · ${searches} búsqueda${searches === 1 ? '' : 's'} esta sesión`;
+  $('#save-sel').textContent = `Guardar elegidos (${picked})`; $('#save-sel').disabled = !picked;
+  $('#sel-all').textContent = picked && picked === pickable().length ? 'Quitar selección' : 'Elegir todos';
+  $('#sel-all').disabled = !pickable().length;
+}
 function drawResults(fit) {
-  markers.forEach((m) => (m.map = null)); markers = [];
+  markers.forEach((m) => m && (m.map = null)); markers = [];
+  const box = $('#results');
+  if (!results.length) {
+    box.innerHTML = `<p class="empty">${found.length ? 'Ningún resultado con estos filtros.' : 'Sin resultados. Prueba con otro tipo o zona.'}</p>`;
+    updateBar(); return;
+  }
   const bounds = new google.maps.LatLngBounds();
-  $('#results').innerHTML = results.map((r, i) => `
+  box.innerHTML = results.map((r, i) => {
+    const wk = webKind(r);
+    return `
     <div class="res" data-i="${i}"><b>${esc(r.name)}</b><p>${esc(r.address)}</p>
       <p>${r.rating ? `★ ${r.rating} (${r.ratingCount || 0})` : 'Sin valoración'}${r.phone ? ' · ' + esc(r.phone) : ''}</p>
-      <div class="acts">${isSaved(r) ? '<span class="badge" style="background:var(--s-ganado)">Guardado</span>' : `<button class="btn primary sm" data-save="${i}">Guardar como prospecto</button>`}
-      ${safeUrl(r.website) ? `<a href="${esc(r.website)}" target="_blank" rel="noopener">Web ↗</a>` : '<span class="sub" style="font-size:13px">Sin web</span>'}</div></div>`).join('');
+      <div class="acts">${isSaved(r) ? '<span class="badge" style="background:var(--s-ganado)">Guardado</span>'
+        : `<label class="chk"><input type="checkbox" data-sel="${i}" ${sel.has(r.placeId) ? 'checked' : ''}> Elegir</label><button class="btn primary sm" data-save="${i}">Guardar como prospecto</button>`}
+      ${wk === 'none' ? '<span class="badge" style="background:var(--s-perdido)">Sin web</span>'
+        : `${wk === 'social' ? '<span class="badge" style="background:var(--s-propuesta)" title="Su «web» es una red social o una ficha de Google">Solo redes</span>' : ''}<a href="${esc(r.website)}" target="_blank" rel="noopener">Web ↗</a>`}</div></div>`;
+  }).join('');
   results.forEach((r, i) => {
     if (r.lat == null) return;
     const pin = document.createElement('div'); pin.className = 'pin' + (isSaved(r) ? ' saved' : '');
     const m = new google.maps.marker.AdvancedMarkerElement({ map, position: { lat: r.lat, lng: r.lng }, content: pin, title: r.name });
     m.addListener('click', () => highlight(i, true)); markers[i] = m; bounds.extend({ lat: r.lat, lng: r.lng });
   });
-  if (fit && results.length) map.fitBounds(bounds, 60);
+  if (fit) map.fitBounds(bounds, 60);
+  updateBar();
 }
 function highlight(i, scroll) {
   document.querySelectorAll('.res').forEach((el) => el.classList.toggle('hl', +el.dataset.i === i));
@@ -380,17 +429,30 @@ function highlight(i, scroll) {
   if (scroll) document.querySelector(`.res[data-i="${i}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   hlIdx = i;
 }
-function refreshSearchSaved() { if (map && results.length) drawResults(false); }
+function refreshSearchSaved() { if (map && found.length) drawResults(false); }
+function saveResults(list) {
+  list.forEach((r) => { if (!isSaved(r)) data.clients.unshift(newClient({ ...r })); sel.delete(r.placeId); });
+  save(); drawResults(false);
+  toast(list.length === 1 ? `«${list[0].name}» guardado como prospecto` : `${list.length} negocios guardados como prospectos`);
+}
+$('#results').addEventListener('change', (e) => {
+  const c = e.target.closest('[data-sel]'); if (!c) return;
+  const r = results[+c.dataset.sel]; if (!r) return;
+  c.checked ? sel.add(r.placeId) : sel.delete(r.placeId); updateBar();
+});
 $('#results').addEventListener('click', (e) => {
   const sv = e.target.closest('[data-save]');
-  if (sv) {
-    const r = results[+sv.dataset.save];
-    if (!isSaved(r)) { data.clients.unshift(newClient({ ...r })); save(); toast(`«${r.name}» guardado como prospecto`); drawResults(false); }
-    return;
-  }
+  if (sv) { const r = results[+sv.dataset.save]; if (!isSaved(r)) saveResults([r]); return; }
+  if (e.target.closest('.chk')) return;
   const el = e.target.closest('.res');
   if (el && !e.target.closest('a')) { const i = +el.dataset.i; highlight(i); const r = results[i]; if (r.lat != null) { map.panTo({ lat: r.lat, lng: r.lng }); } }
 });
+$('#sel-all').onclick = () => {
+  const list = pickable(), all = list.length && list.every((r) => sel.has(r.placeId));
+  list.forEach((r) => (all ? sel.delete(r.placeId) : sel.add(r.placeId)));
+  drawResults(false);
+};
+$('#save-sel').onclick = () => saveResults(pickable().filter((r) => sel.has(r.placeId)));
 
 /* ---------- arranque ---------- */
 (async function init() {
