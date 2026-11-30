@@ -18,8 +18,12 @@
     <label class="sel">Propuesta
       <select id="presetSel">
         <option value="">— elegir —</option>
-        <option value="A">A · Como está ahora (tu croquis)</option>
-        <option value="B">B · Cama con mesilla y pantalla centrada</option>
+        <option value="A">A · Pared de ropa abajo</option>
+        <option value="B">B · Ropa a los lados de la ventana</option>
+        <option value="C">C · Ropa en L junto a la entrada</option>
+        <option value="D">D · Cama girada, cabecero arriba</option>
+        <option value="E">E · Cama girada, cabecero abajo</option>
+        <option value="F">F · Cama girada y centrada</option>
       </select>
     </label>
     <button id="undoBtn" type="button" title="Deshacer (Ctrl+Z)">↶ Deshacer</button>
@@ -38,7 +42,7 @@
     <div class="views" id="views" data-mode="split">
       <div class="pane" id="planPane">
         <canvas id="plan"></canvas>
-        <p class="hint">Arrastra los muebles, la pantalla (línea azul) y el proyector. <b>R</b> gira · <b>Supr</b> borra · flechas mueven 1 cm (Mayús 10 cm)</p>
+        <p class="hint">Arrastra los muebles y el proyector (la pantalla es fija, pero se puede deslizar). <b>R</b> gira · <b>Supr</b> borra · flechas mueven 1 cm (Mayús 10 cm)</p>
       </div>
       <div class="pane" id="glPane">
         <canvas id="gl"></canvas>
@@ -102,7 +106,11 @@
         <label>Fondo <input id="rD" type="number" min="200" step="1"><i>cm</i></label>
         <label>Alto techo <input id="rH" type="number" min="200" step="1"><i>cm</i></label>
         <label>Hueco puerta <input id="rDoor" type="number" min="60" step="1"><i>cm</i></label>
+        <label>Ancho ventana <input id="winW" type="number" min="30" step="1"><i>cm</i></label>
       </div>
+      <label class="wide" style="margin-top:8px">Ventana en
+        <select id="winWall" style="min-width:0;width:100%"><option value="top">Pared de arriba (lado largo de la cama)</option><option value="right">Pared de la derecha (cabecero)</option><option value="none">Sin ventana</option></select>
+      </label>
     </section>
   </aside>
 </main>

@@ -12,7 +12,7 @@ Abrir http://localhost:5177
 - Arrastra muebles, la pantalla (línea azul) y el proyector en el plano; ajusta medidas en cm en el panel. `R` gira, `Supr` borra, flechas mueven (Mayús = 10 cm), `Ctrl+Z` deshace.
 - Cotas en vivo entre muebles y paredes; avisa si hay choques, si se tapa la entrada o si un paso queda por debajo de 60 cm.
 - Proyector: calcula el tamaño de imagen con la relación de proyección, si cabe en la pantalla, si algo interrumpe el haz y el ángulo de visión desde la cama (ideal 30–45°).
-- Propuestas A (croquis actual) y B (con mesilla y pantalla centrada). El diseño se guarda en el navegador (localStorage).
+- Seis propuestas en el desplegable «Propuesta» (A–C con la cama como en el croquis, D–F con la cama girada), con armario abierto (barra negra + baldas + cómoda), espejo y alfombra. La pantalla de proyección es fija. Ventana de 1 m configurable (pared de arriba o de la derecha) y aviso si algo la tapa. El diseño se guarda en el navegador (localStorage).
 
 ## Medidas del croquis
 Escritas en el croquis: 214 cm (tramo de pared de arriba y armario), cama 200 × 155 cm, armario 214 × 60 cm, 3 m de fondo.
