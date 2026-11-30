@@ -23,7 +23,10 @@ const TYPES = {
   rack:       { name: 'Barra + cómoda', w: 2.14, d: 0.5, h: 2.0, col: '#cfc8bb' },
   wallrack:   { name: 'Perchero de pared + cómoda', w: 1.6, d: 0.4, h: 2.1, col: '#cfc8bb' },
   shelfcol:   { name: 'Columna de baldas', w: 0.42, d: 0.45, h: 1.9, col: '#c9a46a' },
-  wallshelf:  { name: 'Balda alta',  w: 1.4,  d: 0.3,  h: 0.04, col: '#c9a46a' },
+  wallshelf:  { name: 'Balda alta',  w: 1.4,  d: 0.3,  h: 0.04, z: 2.05, col: '#c9a46a' },
+  drawers:    { name: 'Cómoda 4 cajones', w: 1.22, d: 0.45, h: 0.8, col: '#7d818a' },
+  longhang:   { name: 'Barra larga + zapatero', w: 0.92, d: 0.5, h: 2.1, col: '#cfc8bb' },
+  roundmirror:{ name: 'Espejo redondo', w: 0.9, d: 0.03, h: 0.9, z: 0.87, col: '#9fc3e6' },
   mirror:     { name: 'Espejo',      w: 0.5,  d: 0.04, h: 1.7, col: '#9fc3e6' },
   rug:        { name: 'Alfombra',    w: 1.5,  d: 0.72, h: 0.02, col: '#b9b3a6' },
   pouf:       { name: 'Pouf',        w: 0.6,  d: 0.6,  h: 0.4,  col: '#8f6f9e' },
@@ -61,6 +64,14 @@ const PRESETS = {
     ['shelfcol', 1.35, 2.55, 1.77, 3.0, 0, 'Baldas', 1.9, { style: 'white' }],
     ['rack', 1.77, 2.55, 2.3, 3.0, 0, 'Barra', 2.1, { style: 'white', noTop: true }],
     ['mirror', 2.35, 2.96, 2.9, 3.0, 0]] },
+  H: { name: 'H · A con tu armario dibujado', list: [
+    ['rug', 1.05, 1.66, 2.55, 2.38], ['bed', 0.92, 0, 2.92, 1.55, 0], ['longhang', 0.78, 2.5, 1.7, 3.0, 0],
+    ['drawers', 1.7, 2.55, 2.92, 3.0, 0], ['wallshelf', 0.78, 2.75, 2.92, 3.0, 0, 'Balda alta', 0.04, { z: 2.05 }],
+    ['roundmirror', 1.86, 2.97, 2.76, 3.0, 0, 'Espejo Ø 90', 0.9, { z: 0.87 }]] },
+  I: { name: 'I · A con tu armario, cómoda a la izquierda', list: [
+    ['rug', 1.05, 1.66, 2.55, 2.38], ['bed', 0.92, 0, 2.92, 1.55, 0], ['drawers', 0.78, 2.55, 2.0, 3.0, 0],
+    ['longhang', 2.0, 2.5, 2.92, 3.0, 0], ['wallshelf', 0.78, 2.75, 2.92, 3.0, 0, 'Balda alta', 0.04, { z: 2.05 }],
+    ['roundmirror', 0.94, 2.97, 1.84, 3.0, 0, 'Espejo Ø 90', 0.9, { z: 0.87 }]] },
 };
 function makePreset(key) {
   let id = 1;
@@ -261,7 +272,7 @@ function analyze() {
     }
   } else if (eye) out.list.push(['ok', 'Proyector apagado: no se comprueba el haz.']);
   // armario abierto, ventana y giro de cabeza
-  const hang = S.items.filter((i) => i.type === 'rack' || i.type === 'wallrack').reduce((t, i) => t + Math.max(0, i.w - 0.1), 0);
+  const hang = S.items.filter((i) => i.type === 'rack' || i.type === 'wallrack' || i.type === 'longhang').reduce((t, i) => t + Math.max(0, i.w - 0.1), 0);
   if (hang > 0) out.list.push([hang >= 1.8 ? 'ok' : hang >= 1.2 ? 'warn' : 'bad', `Barra para colgar: ${hang.toFixed(1)} m.`]);
   const span = winSpan();
   if (span) {
@@ -461,8 +472,11 @@ function drawItem(it) {
   } else if (it.type === 'shelfcol') {
     g.strokeStyle = 'rgba(0,0,0,.45)'; g.beginPath(); [0.25, 0.5, 0.75].forEach((f) => { g.moveTo(-w / 2 + 0.03, -d / 2 + d * f); g.lineTo(w / 2 - 0.03, -d / 2 + d * f); }); g.stroke();
     g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(-w / 2, -d / 2, w, 0.025);
-  } else if (it.type === 'rack' || it.type === 'wallrack') {
-    const ry = it.type === 'wallrack' ? d / 2 - 0.09 : 0;
+  } else if (it.type === 'drawers') {
+    g.strokeStyle = 'rgba(0,0,0,.5)'; g.beginPath(); g.moveTo(0, -d / 2); g.lineTo(0, d / 2); g.stroke();
+    g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(-w / 2, -d / 2, w, 0.025);
+  } else if (it.type === 'rack' || it.type === 'wallrack' || it.type === 'longhang') {
+    const ry = it.type === 'wallrack' || it.type === 'longhang' ? d / 2 - 0.09 : 0;
     g.strokeStyle = '#15171a'; g.lineWidth = 2.6 * lw; g.beginPath(); g.moveTo(-w / 2 + 0.04, ry); g.lineTo(w / 2 - 0.04, ry); g.stroke();
     g.lineWidth = lw; g.strokeStyle = 'rgba(0,0,0,.5)'; g.beginPath();
     for (let x = -w / 2 + 0.08; x < w / 2 - 0.06; x += 0.07) { g.moveTo(x, ry - 0.13); g.lineTo(x + 0.03, ry + 0.13); }
@@ -565,7 +579,7 @@ window.addEventListener('keydown', (e) => {
 /* ---------- acciones ---------- */
 function addItem(type) {
   const T = TYPES[type];
-  const it = { id: S.nextId++, type, name: T.name, cx: S.room.W / 2, cy: S.room.D / 2, w: T.w, d: T.d, h: T.h, z: 0, rot: 0 };
+  const it = { id: S.nextId++, type, name: T.name, cx: S.room.W / 2, cy: S.room.D / 2, w: T.w, d: T.d, h: T.h, z: T.z || 0, rot: 0 };
   S.items.push(it); sel = it.id; snapshot(); persist(); refresh(true);
 }
 function rotateSel() {
@@ -838,6 +852,34 @@ function furniture3D(it) {
     const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.09, 12, 10), M('#3f7d4a')); leaf.position.set(-w / 2 + 0.2, h + 0.16, sz); leaf.scale.y = 0.8; gp.add(leaf);
     [0, 1, 2].forEach((k) => gp.add(box(0.045, 0.1 + k * 0.02, 0.045, M(['#1b1d22', '#6b5a3d', '#2b3340'][k]), w / 2 - 0.5 + k * 0.07, h + 0.07 + k * 0.01, sz)));
     gp.add(box(0.2, 0.12, 0.16, M('#b3a58e'), w / 2 - 0.15, h + 0.08, sz));
+  } else if (it.type === 'drawers') {
+    const dk = M('#5e6269'), blk = M('#15171a');
+    gp.add(box(w, h, d, dk, 0, h / 2, 0));
+    gp.add(box(w + 0.02, 0.025, d + 0.02, M('#7a7e87'), 0, h + 0.0125, 0));
+    gp.add(box(0.008, h - 0.06, 0.004, blk, 0, h / 2, -d / 2 - 0.001, false));
+    gp.add(box(w - 0.04, 0.008, 0.004, blk, 0, h / 2, -d / 2 - 0.001, false));
+    [-1, 1].forEach((sx) => [0.27, 0.72].forEach((fy) => gp.add(box(0.14, 0.014, 0.02, M('#c8c9cc', { metalness: 0.5 }), sx * w * 0.25, h * fy, -d / 2 - 0.011, false))));
+    const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.04, 0.07, 16), M('#d8d2c4')); bowl.position.set(-w / 2 + 0.22, h + 0.06, 0); gp.add(bowl);
+    gp.add(box(0.26, 0.02, 0.18, M('#8a8f96', { metalness: 0.4 }), 0, h + 0.035, 0.03));
+    const jar = new THREE.Mesh(new THREE.SphereGeometry(0.055, 14, 12), M('#2f3d34')); jar.position.set(w / 2 - 0.15, h + 0.07, 0); gp.add(jar);
+  } else if (it.type === 'longhang') {
+    const blk = M('#15171a', { roughness: 0.5, metalness: 0.3 }), wdm = M('#c9a46a');
+    const rz = d / 2 - 0.2;
+    const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, w - 0.04, 12), blk); rod.rotation.z = Math.PI / 2; rod.position.set(0, 1.7, rz); rod.castShadow = true; gp.add(rod);
+    [-1, 1].forEach((sg) => { const a = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, 0.2, 10), blk); a.rotation.x = Math.PI / 2; a.position.set(sg * (w / 2 - 0.04), 1.7, d / 2 - 0.1); gp.add(a); });
+    gp.add(box(0.02, 1.9, 0.02, blk, -w / 2 + 0.01, 0.95, d / 2 - 0.02, false));
+    const pal = ['#2b2e35', '#e8e6e0', '#4a5a72', '#bfc3c8', '#1e1f24', '#7a6a58', '#d9d3c7', '#35433a'].map((c) => M(c));
+    const n = Math.floor((w - 0.14) / 0.065);
+    for (let k = 0; k < n; k++) gp.add(box(0.035, 1.1 - (k % 3) * 0.12, d * 0.62, pal[(k * 3 + it.id) % pal.length], -w / 2 + 0.09 + k * 0.065, 1.68 - (1.1 - (k % 3) * 0.12) / 2, rz));
+    gp.add(box(w, 0.025, d - 0.08, wdm, 0, 0.22, 0.04));
+    [['#f1efe9', 0.18], ['#d7a640', 0.17], ['#7e8aa0', 0.16]].forEach(([c, hh], k) => gp.add(box(0.26, hh * 0.35, 0.2, M(c), -0.22 + k * 0.01, 0.2325 + 0.0175 + k * 0.058, 0.08)));
+    gp.add(box(0.2, 0.16, 0.14, M('#2f343b'), 0.2, 0.2325 + 0.08, 0.06));
+    [['#e8e6e0', -0.3], ['#2b2e35', -0.15], ['#b05a4a', 0.02], ['#d7a640', 0.17]].forEach(([c, x]) => [0, 1].forEach((j) => gp.add(box(0.1, 0.06, 0.26, M(c), x + j * 0.11 - 0.05 + (x > 0 ? 0.1 : 0), 0.04, 0.04))));
+  } else if (it.type === 'roundmirror') {
+    const r = w / 2;
+    const frame = new THREE.Mesh(new THREE.TorusGeometry(r, 0.012, 8, 56), M('#15171a')); frame.position.set(0, h / 2, 0); gp.add(frame);
+    const glass = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 0.012, 56), new THREE.MeshStandardMaterial({ color: '#cfe0ee', roughness: 0.1, metalness: 0.5, emissive: '#6f8aa3', emissiveIntensity: 0.35 }));
+    glass.rotation.x = Math.PI / 2; glass.position.set(0, h / 2, -0.004); gp.add(glass);
   } else if (it.type === 'shelfcol') {
     const white = it.style === 'white', bh = 0.8, blk = M('#15171a', { roughness: 0.5, metalness: 0.3 }), wd = M('#c9a46a');
     gp.add(box(w, bh, d, M(white ? '#f1efe9' : '#34373d'), 0, bh / 2, 0));
