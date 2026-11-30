@@ -1,6 +1,6 @@
 // API del CRM para Netlify: login con contraseña + datos en Netlify Blobs.
 // Variables de entorno: CRM_PASSWORD (obligatoria), CRM_SECRET (opcional, firma de sesiones),
-// GOOGLE_MAPS_KEY, CRM_REGION, CRM_LANGUAGE, CRM_CURRENCY, CRM_CENTER ("lat,lng"), CRM_ZOOM, CRM_MAP_ID.
+// GOOGLE_MAPS_KEY, CRM_REGION, CRM_LANGUAGE, CRM_CURRENCY, CRM_CENTER ("lat,lng"), CRM_ZOOM, CRM_MAP_ID, CRM_PHONE_PREFIX.
 import { getStore } from '@netlify/blobs';
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 
@@ -33,6 +33,7 @@ function configJs() {
   };
   if (e.CRM_CENTER) { const [la, ln] = e.CRM_CENTER.split(',').map(Number); if (Number.isFinite(la) && Number.isFinite(ln)) cfg.defaultCenter = { lat: la, lng: ln }; }
   if (Number(e.CRM_ZOOM)) cfg.defaultZoom = Number(e.CRM_ZOOM);
+  if (e.CRM_PHONE_PREFIX) cfg.phonePrefix = e.CRM_PHONE_PREFIX.replace(/\D/g, '');
   return new Response('window.CRM_CONFIG = ' + JSON.stringify(cfg).replace(/</g, '\\u003c') + ';', {
     headers: { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-store' },
   });

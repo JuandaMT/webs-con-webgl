@@ -1,7 +1,7 @@
 'use strict';
 /* CRM de clientes — vanilla JS, sin build. Datos vía /api/data (archivo JSON local). */
 const CFG = Object.assign({
-  googleMapsKey: '', region: '', language: 'es', currency: 'EUR',
+  googleMapsKey: '', region: '', language: 'es', currency: 'EUR', phonePrefix: '34',
   defaultCenter: { lat: 4.711, lng: -74.0721 }, defaultZoom: 12, mapId: 'DEMO_MAP_ID',
 }, window.CRM_CONFIG || {});
 
@@ -77,7 +77,7 @@ $('#login-form').addEventListener('submit', async (e) => {
     const j = await r.json().catch(() => ({}));
     if (!r.ok) { err.textContent = j.error || 'No se pudo entrar'; return; }
     setToken(j.token); $('#login-pw').value = ''; $('#login').hidden = true;
-    if (loaded) flush(); else { if (await loadData()) go(view); }
+    if (loaded) flush(); else { if (await loadData()) { go(view); maybeAlert(); } }
   } catch { err.textContent = 'Sin conexión con el servidor'; }
   finally { btn.disabled = false; }
 });
@@ -94,9 +94,61 @@ function touch(c) {
   c.updatedAt = new Date().toISOString(); save();
 }
 
+/* ---------- plantillas de mensaje y contacto rápido ---------- */
+function openLink(url) { location.href = url; } // tel: / mailto:
+const DEFAULT_TEMPLATES = [
+  { id: 't-sinweb', name: 'Primer contacto · sin web', subject: 'Una página web para {nombre}',
+    text: '{saludo}, soy {tu_nombre}. He visto {nombre} en Google Maps y he notado que no tenéis una página web propia. Hoy muchos clientes buscan en internet antes de decidir a dónde ir, y una web sencilla ayuda a que os encuentren y os llamen.\n\nMe dedico a crear webs para negocios locales. ¿Os enseño un ejemplo hecho para vosotros, sin compromiso?' },
+  { id: 't-mejorable', name: 'Primer contacto · web mejorable', subject: 'Una mejora para la web de {nombre}',
+    text: '{saludo}, soy {tu_nombre}. He visto la web de {nombre} ({web_actual}) y creo que se puede mejorar para que se vea mejor en el móvil y atraiga a más clientes.\n\nMe dedico a crear webs para negocios locales. ¿Os preparo una propuesta, sin compromiso?' },
+  { id: 't-seguimiento', name: 'Seguimiento', subject: 'Sobre la web de {nombre}',
+    text: '{saludo}, soy {tu_nombre}. Te escribo para retomar lo que hablamos sobre la web de {nombre}. ¿Has podido pensarlo? Si quieres, lo vemos en una llamada de 10 minutos.' },
+  { id: 't-propuesta', name: 'Propuesta', subject: 'Propuesta de web para {nombre}',
+    text: '{saludo}, te paso la propuesta para {nombre}: {web_propuesta} por {precio}. Incluye el diseño, que se vea bien en el móvil y la puesta en marcha. Si te encaja, empezamos esta semana. ¿Lo hablamos?' },
+];
+const tpls = () => data.templates || (data.templates = DEFAULT_TEMPLATES.map((t) => ({ ...t })));
+const me = () => data.profile || (data.profile = { name: '' });
+// {variable} -> valor de la ficha; si falta, queda como [variable] para completarlo a mano antes de enviar.
+function fillTemplate(text, c) {
+  const h = new Date().getHours();
+  const vars = { saludo: h < 13 ? 'Buenos días' : h < 21 ? 'Buenas tardes' : 'Buenas noches', nombre: c.name, tipo: (c.type || '').toLowerCase(),
+    tu_nombre: me().name, web_actual: c.website, precio: c.price ? money(c.price) : '', web_propuesta: c.soldSite };
+  return String(text || '').replace(/\{(\w+)\}/g, (m, k) => (k in vars ? (vars[k] || `[${k.replace(/_/g, ' ')}]`) : m));
+}
+// Número para wa.me: solo dígitos, con prefijo de país (+34…/0034… se respetan; si no, se añade CFG.phonePrefix).
+function waNumber(phone) {
+  const raw = String(phone || '').trim(), intl = /^(\+|00)/.test(raw);
+  let d = raw.replace(/\D/g, '');
+  d = intl ? d.replace(/^00/, '') : (CFG.phonePrefix || '') + d.replace(/^0+/, '');
+  return d.length >= 8 && d.length <= 15 ? d : '';
+}
+
+/* ---------- avisos de acciones vencidas ---------- */
+const dueCount = () => {
+  const t = today(); let late = 0, now = 0;
+  data.clients.forEach((c) => { if (!['ganado', 'perdido'].includes(c.status) && c.nextDate) { if (c.nextDate < t) late++; else if (c.nextDate === t) now++; } });
+  return { late, now };
+};
+function updateBadge() {
+  const { late, now } = dueCount(), n = late + now;
+  document.querySelectorAll('.nb').forEach((b) => { b.hidden = !n; b.textContent = n; b.title = `${late} vencida${late === 1 ? '' : 's'} · ${now} para hoy`; });
+}
+let alerted = false;
+function maybeAlert() { // una vez al abrir; «Ver» o ✕ lo silencian el resto del día
+  if (alerted) return; alerted = true;
+  const { late, now } = dueCount(); if (!late && !now) return;
+  let seen = ''; try { seen = localStorage.getItem('crm_alert_day') || ''; } catch {}
+  if (seen === today()) return;
+  $('#alert-text').textContent = '⏰ ' + [late && `${late} acción${late > 1 ? 'es' : ''} vencida${late > 1 ? 's' : ''}`, now && `${now} para hoy`].filter(Boolean).join(' · ');
+  $('#alert').hidden = false;
+}
+const closeAlert = () => { $('#alert').hidden = true; try { localStorage.setItem('crm_alert_day', today()); } catch {} };
+$('#alert-go').onclick = () => { closeAlert(); go('panel'); };
+$('#alert-x').onclick = closeAlert;
+
 function newClient(p = {}) {
   return Object.assign({
-    id: uid(), name: '', type: '', address: '', phone: '', website: '', rating: null, ratingCount: null,
+    id: uid(), name: '', type: '', address: '', phone: '', email: '', website: '', rating: null, ratingCount: null,
     placeId: '', lat: null, lng: null, status: 'prospecto', notes: '', contacts: [],
     nextDate: '', nextText: '', soldSite: '', price: null, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
   }, p);
@@ -117,6 +169,7 @@ function render() {
   else if (view === 'clientes') renderClientes();
   else if (view === 'ajustes') renderAjustes();
   else if (view === 'buscar') refreshSearchSaved();
+  updateBadge();
 }
 
 /* ---------- panel ---------- */
@@ -193,8 +246,8 @@ function toCSV(rows) {
 }
 function exportCSV() {
   const list = filtered();
-  const head = ['Nombre', 'Tipo', 'Estado', 'Teléfono', 'Web', 'Dirección', 'Valoración', 'Reseñas', 'Próxima acción (fecha)', 'Qué hacer', 'Web vendida / propuesta', 'Precio', 'Notas', 'Último contacto', 'Creado'];
-  const rows = list.map((c) => [c.name, c.type, SLABEL[c.status], c.phone, c.website, c.address, c.rating, c.ratingCount, c.nextDate, c.nextText, c.soldSite, c.price,
+  const head = ['Nombre', 'Tipo', 'Estado', 'Teléfono', 'Email', 'Web', 'Dirección', 'Valoración', 'Reseñas', 'Próxima acción (fecha)', 'Qué hacer', 'Web vendida / propuesta', 'Precio', 'Notas', 'Último contacto', 'Creado'];
+  const rows = list.map((c) => [c.name, c.type, SLABEL[c.status], c.phone, c.email, c.website, c.address, c.rating, c.ratingCount, c.nextDate, c.nextText, c.soldSite, c.price,
     c.notes, c.contacts.map((h) => h.date).sort().pop() || '', (c.createdAt || '').slice(0, 10)]);
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([toCSV([head, ...rows])], { type: 'text/csv;charset=utf-8' }));
@@ -246,9 +299,10 @@ function renderClientesBody() {
     body.innerHTML = `<div class="board">${STATUSES.map(([s, l]) => {
       const col = list.filter((c) => c.status === s);
       return `<div class="col" data-col="${s}"><h3><span style="color:var(--s-${s})">● ${l}</span><span>${col.length}</span></h3>${col.map((c) => `
-        <div class="tile" draggable="true" data-open="${c.id}" data-id="${c.id}"><b>${esc(c.name)}</b><span>${esc(c.type || c.address)}</span>
+        <div class="tile" draggable="${COARSE ? 'false' : 'true'}" data-open="${c.id}" data-id="${c.id}"><b>${esc(c.name)}</b><span>${esc(c.type || c.address)}</span>
         ${c.price ? `<span>${money(c.price)}</span>` : ''}${c.nextDate ? `<div class="nx ${c.nextDate < t ? 'late' : ''}">⏰ ${fdate(c.nextDate)} ${esc(c.nextText)}</div>` : ''}</div>`).join('')}</div>`;
     }).join('')}</div>`;
+    touchDrag(body);
     body.querySelectorAll('.tile').forEach((el) => el.addEventListener('dragstart', (e) => { e.dataTransfer.setData('text/plain', el.dataset.id); }));
     body.querySelectorAll('.col').forEach((col) => {
       col.addEventListener('dragover', (e) => { e.preventDefault(); col.classList.add('over'); });
@@ -260,6 +314,60 @@ function renderClientesBody() {
       });
     });
   }
+}
+/* Arrastre con el dedo: mantén pulsada una tarjeta (~0,35 s) y suéltala en otra columna. Un deslizamiento normal sigue haciendo scroll. */
+const COARSE = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+let tdrag = null, tLast = null, justDragged = false;
+document.addEventListener('click', (e) => { if (justDragged && e.target.closest('.board')) { e.stopPropagation(); e.preventDefault(); } }, true);
+function touchDrag(body) {
+  let timer = null, sx = 0, sy = 0;
+  const cancel = () => { clearTimeout(timer); timer = null; };
+  const colAt = (x, y) => { // un dedo en el margen junto al tablero cuenta como dentro de su primera/última columna
+    const bd = document.querySelector('.board'), r = bd && bd.getBoundingClientRect();
+    return document.elementFromPoint(r ? Math.min(Math.max(x, r.left + 2), r.right - 2) : x, y)?.closest('.col') || null;
+  };
+  const markOver = () => { // resalta la columna que hay bajo el dedo (también mientras el tablero se desplaza solo)
+    const over = tLast ? colAt(tLast.x, tLast.y) : null;
+    body.querySelectorAll('.col').forEach((c) => c.classList.toggle('over', c === over));
+  };
+  const autoScroll = () => { // con el dedo cerca de un borde, el tablero se desplaza despacio
+    const bd = document.querySelector('.board'); if (!bd || !tLast) return;
+    const r = bd.getBoundingClientRect(), before = bd.scrollLeft;
+    if (tLast.x < r.left + 56) bd.scrollLeft -= 5; else if (tLast.x > r.right - 56) bd.scrollLeft += 5;
+    if (bd.scrollLeft !== before) markOver();
+  };
+  const end = (drop) => {
+    if (!tdrag) return;
+    clearInterval(tdrag.iv); tdrag.ghost.remove(); tdrag.el.classList.remove('lift');
+    body.querySelectorAll('.col.over').forEach((c) => c.classList.remove('over'));
+    const col = drop && tLast ? colAt(tLast.x, tLast.y) : null, c = byId(tdrag.id);
+    tdrag = null; justDragged = true; setTimeout(() => (justDragged = false), 400);
+    if (col && c && c.status !== col.dataset.col) { setStatus(c, col.dataset.col); renderClientesBody(); }
+  };
+  body.querySelectorAll('.tile').forEach((el) => {
+    el.addEventListener('touchstart', (e) => {
+      if (e.touches.length !== 1) { cancel(); return; }
+      const t = e.touches[0]; sx = t.clientX; sy = t.clientY; tLast = { x: sx, y: sy };
+      timer = setTimeout(() => {
+        const r = el.getBoundingClientRect(), ghost = el.cloneNode(true);
+        ghost.classList.add('ghost'); ghost.removeAttribute('data-open');
+        ghost.style.cssText = `position:fixed;left:${r.left}px;top:${r.top}px;width:${r.width}px;pointer-events:none;z-index:200`;
+        document.body.appendChild(ghost); el.classList.add('lift');
+        tdrag = { id: el.dataset.id, el, ghost, dx: sx - r.left, dy: sy - r.top, iv: setInterval(autoScroll, 16) };
+        navigator.vibrate?.(15);
+      }, 350);
+    }, { passive: true });
+    el.addEventListener('touchmove', (e) => {
+      const t = e.touches[0]; tLast = { x: t.clientX, y: t.clientY };
+      if (!tdrag) { if (Math.hypot(t.clientX - sx, t.clientY - sy) > 10) cancel(); return; }
+      e.preventDefault();
+      tdrag.ghost.style.left = (t.clientX - tdrag.dx) + 'px'; tdrag.ghost.style.top = (t.clientY - tdrag.dy) + 'px';
+      markOver();
+    }, { passive: false });
+    el.addEventListener('touchend', () => { cancel(); end(true); });
+    el.addEventListener('touchcancel', () => { cancel(); end(false); });
+    el.addEventListener('contextmenu', (e) => { if (tdrag || timer) e.preventDefault(); });
+  });
 }
 function setStatus(c, s) {
   c.status = s;
@@ -279,8 +387,14 @@ function openClient(id) {
     <button class="btn sm" data-act="close" aria-label="Cerrar">✕</button></div>
   <div class="pipe" id="d-pipe">${STATUSES.map(([s, l]) => `<button data-s="${s}" class="${c.status === s ? 'on' : ''}" style="${c.status === s ? `background:var(--s-${s})` : ''}">${l}</button>`).join('')}</div>
   <div class="card sec"><h2>Contacto</h2><div class="f">
-    ${field('phone', 'Teléfono', 'tel')}${field('website', 'Web actual', 'url')}${field('address', 'Dirección', 'text', 'full')}${field('type', 'Tipo de negocio')}
-    <div style="align-self:end">${c.lat != null ? `<a href="https://www.google.com/maps/search/?api=1&query=${c.lat},${c.lng}${c.placeId ? '&query_place_id=' + encodeURIComponent(c.placeId) : ''}" target="_blank" rel="noopener">Ver en Google Maps ↗</a>` : ''} ${safeUrl(c.website) ? `<a href="${esc(c.website)}" target="_blank" rel="noopener" style="margin-left:10px">Abrir web ↗</a>` : ''}</div></div></div>
+    ${field('phone', 'Teléfono', 'tel')}${field('email', 'Email', 'email')}${field('website', 'Web actual', 'url')}${field('type', 'Tipo de negocio')}${field('address', 'Dirección', 'text', 'full')}
+    <div class="full quick"><button class="btn sm" data-act="call">📞 Llamar</button><button class="btn sm" data-act="wa">💬 WhatsApp</button><button class="btn sm" data-act="mail">✉ Email</button>
+    <span>${c.lat != null ? `<a href="https://www.google.com/maps/search/?api=1&query=${c.lat},${c.lng}${c.placeId ? '&query_place_id=' + encodeURIComponent(c.placeId) : ''}" target="_blank" rel="noopener">Ver en Google Maps ↗</a>` : ''} ${safeUrl(c.website) ? `<a href="${esc(c.website)}" target="_blank" rel="noopener" style="margin-left:10px">Abrir web ↗</a>` : ''}</span></div></div></div>
+  <div class="card sec"><h2>Mensaje</h2>
+    <select id="m-tpl" aria-label="Plantilla"><option value="">Elige una plantilla…</option>${tpls().map((t) => `<option value="${esc(t.id)}">${esc(t.name)}</option>`).join('')}</select>
+    <textarea id="m-text" aria-label="Texto del mensaje" placeholder="El mensaje se rellena con los datos del cliente. Puedes editarlo antes de enviar." style="margin-top:8px"></textarea>
+    <div class="quick" style="margin-top:8px"><button class="btn sm" data-act="m-wa">💬 WhatsApp</button><button class="btn sm" data-act="m-mail">✉ Email</button><button class="btn sm" data-act="m-copy">Copiar</button></div>
+    <p class="sub" style="font-size:13px">Los <b>[campos entre corchetes]</b> faltan en la ficha: complétalos antes de enviar. Al enviar se apunta en el historial.</p></div>
   <div class="card sec"><h2>Próxima acción</h2><div class="f">${field('nextDate', 'Fecha', 'date')}${field('nextText', 'Qué hacer (ej. llamar para agendar demo)')}</div></div>
   <div class="card sec"><h2>Venta</h2><div class="f">${field('soldSite', 'Web vendida / propuesta')}${field('price', 'Precio', 'number')}</div></div>
   <div class="card sec"><h2>Notas</h2><textarea data-k="notes" aria-label="Notas">${esc(c.notes)}</textarea></div>
@@ -298,6 +412,10 @@ $('#scrim').onclick = closeDrawer;
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && openId) closeDrawer(); });
 
 $('#drawer').addEventListener('change', (e) => {
+  if (e.target.id === 'm-tpl') {
+    const c = byId(openId), t = tpls().find((x) => x.id === e.target.value);
+    $('#m-text').value = c && t ? fillTemplate(t.text, c) : ''; return;
+  }
   const c = byId(openId), k = e.target.dataset.k; if (!c || !k) return;
   let v = e.target.value;
   if (k === 'price') v = v === '' ? null : Math.max(0, +v);
@@ -311,6 +429,28 @@ $('#drawer').addEventListener('click', (e) => {
   if (dh) { c.contacts = c.contacts.filter((h) => h.id !== dh.dataset.delH); touch(c); openClient(c.id); return; }
   const act = e.target.closest('[data-act]')?.dataset.act;
   if (act === 'close') closeDrawer();
+  if (act === 'call') { const t = (c.phone || '').replace(/[^\d+]/g, ''); t ? openLink('tel:' + t) : toast('Este cliente no tiene teléfono'); }
+  if (act === 'wa') { const n = waNumber(c.phone); n ? window.open('https://wa.me/' + n, '_blank', 'noopener') : toast('Añade un teléfono válido'); }
+  if (act === 'mail') { c.email ? openLink('mailto:' + c.email) : toast('Este cliente no tiene email'); }
+  if (act === 'm-copy') {
+    const text = $('#m-text').value.trim(); if (!text) { $('#m-text').focus(); return; }
+    (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(() => toast('Mensaje copiado'), () => { $('#m-text').select(); toast('Selecciona y copia (Ctrl+C)'); });
+  }
+  if (act === 'm-wa' || act === 'm-mail') {
+    const text = $('#m-text').value.trim(); if (!text) { $('#m-text').focus(); return; }
+    const t = tpls().find((x) => x.id === $('#m-tpl').value), wa = act === 'm-wa';
+    if (wa) { const n = waNumber(c.phone); if (!n) { toast('Añade un teléfono válido'); return; } window.open(`https://wa.me/${n}?text=${encodeURIComponent(text)}`, '_blank', 'noopener'); }
+    else {
+      if (!c.email) { toast('Este cliente no tiene email'); return; }
+      const subject = fillTemplate(t?.subject || 'Propuesta para {nombre}', c);
+      openLink(`mailto:${c.email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(text)}`);
+    }
+    c.contacts.unshift({ id: uid(), date: today(), type: wa ? 'WhatsApp' : 'Email', text: `Mensaje${t ? ' «' + t.name + '»' : ''} preparado para enviar` });
+    if (c.status === 'prospecto') { c.status = 'contactado'; toast('Estado cambiado a «Contactado»'); }
+    touch(c);
+    const keep = { tpl: $('#m-tpl').value, text: $('#m-text').value };
+    openClient(c.id); $('#m-tpl').value = keep.tpl; $('#m-text').value = keep.text;
+  }
   if (act === 'addc') {
     const text = $('#h-text').value.trim(); if (!text) { $('#h-text').focus(); return; }
     c.contacts.unshift({ id: uid(), date: $('#h-date').value || today(), type: $('#h-type').value, text });
@@ -339,7 +479,25 @@ function renderAjustes() {
   <div class="card"><h2>Datos</h2><p class="sub">${rev !== null ? 'Se guardan en Netlify Blobs.' : 'Se guardan en <code>crm/data/crm.json</code> (ignorado por git).'} ${data.clients.length} clientes.</p>
     <p><button class="btn" id="exp">Exportar JSON</button> <label class="btn" style="display:inline-block;margin:0;cursor:pointer">Importar JSON<input id="imp" type="file" accept="application/json" hidden></label></p></div>
   <div class="card" style="margin-top:16px"><h2>Google Maps</h2><p class="sub">${CFG.googleMapsKey ? 'Clave de Google Maps cargada.' : 'Sin clave. En local: <code>config.local.js</code>. En Netlify: variable <code>GOOGLE_MAPS_KEY</code>.'}</p></div>
+  <div class="card" style="margin-top:16px"><h2>Mensajes</h2>
+    <p class="sub">Plantillas para WhatsApp y email, con variables: <code>{nombre}</code> <code>{tipo}</code> <code>{saludo}</code> <code>{tu_nombre}</code> <code>{web_actual}</code> <code>{web_propuesta}</code> <code>{precio}</code>. Si falta un dato en la ficha, sale como [campo] para completarlo.</p>
+    <div style="max-width:320px;margin:12px 0"><label for="me-name">Tu nombre (para <code>{tu_nombre}</code>)</label><input id="me-name" value="${esc(me().name)}"></div>
+    <div id="tpls">${tpls().map((t) => `<div class="tpl" data-t="${esc(t.id)}"><div class="f"><div><label>Nombre</label><input data-tk="name" value="${esc(t.name)}"></div><div><label>Asunto (email)</label><input data-tk="subject" value="${esc(t.subject)}"></div></div>
+      <textarea data-tk="text" aria-label="Texto de la plantilla">${esc(t.text)}</textarea><button class="btn sm danger" data-tdel>Eliminar plantilla</button></div>`).join('')}</div>
+    <p><button class="btn" id="tpl-add">+ Añadir plantilla</button> <button class="btn" id="tpl-reset">Restaurar ejemplos</button></p></div>
   ${getToken() ? '<div class="card" style="margin-top:16px"><h2>Sesión</h2><p><button class="btn" id="logout">Cerrar sesión</button></p></div>' : ''}`;
+  $('#me-name').onchange = (e) => { me().name = e.target.value.trim(); save(); };
+  $('#tpls').addEventListener('change', (e) => {
+    const k = e.target.dataset.tk, id = e.target.closest('.tpl')?.dataset.t, t = tpls().find((x) => x.id === id);
+    if (k && t) { t[k] = e.target.value; save(); }
+  });
+  $('#tpls').addEventListener('click', (e) => {
+    const del = e.target.closest('[data-tdel]'); if (!del) return;
+    const t = tpls().find((x) => x.id === del.closest('.tpl').dataset.t);
+    if (t && confirm(`¿Eliminar la plantilla «${t.name}»?`)) { data.templates = tpls().filter((x) => x !== t); save(); renderAjustes(); }
+  });
+  $('#tpl-add').onclick = () => { tpls().push({ id: uid(), name: 'Nueva plantilla', subject: '', text: '' }); save(); renderAjustes(); };
+  $('#tpl-reset').onclick = () => { if (confirm('Se sustituirán todas tus plantillas por las de ejemplo. ¿Continuar?')) { data.templates = DEFAULT_TEMPLATES.map((t) => ({ ...t })); save(); renderAjustes(); } };
   if ($('#logout')) $('#logout').onclick = () => { setToken(''); location.reload(); };
   $('#exp').onclick = () => {
     const a = document.createElement('a');
@@ -351,7 +509,7 @@ function renderAjustes() {
       const j = JSON.parse(await e.target.files[0].text());
       if (!Array.isArray(j.clients)) throw 0;
       if (!confirm(`Esto reemplazará tus ${data.clients.length} clientes por ${j.clients.length} del archivo. ¿Continuar?`)) return;
-      data = { clients: j.clients.map((c) => newClient(c)) }; save(); renderAjustes(); toast('Datos importados');
+      data = { clients: j.clients.map((c) => newClient(c)), templates: Array.isArray(j.templates) ? j.templates : data.templates, profile: j.profile || data.profile }; save(); renderAjustes(); toast('Datos importados');
     } catch { toast('Archivo no válido'); }
   };
 }
@@ -507,5 +665,5 @@ $('#save-sel').onclick = () => saveResults(pickable().filter((r) => sel.has(r.pl
 /* ---------- arranque ---------- */
 (async function init() {
   try { await loadData(); } catch { toast('No se pudo leer los datos. Revisa la conexión o el servidor.'); }
-  go('panel');
+  go('panel'); maybeAlert();
 })();

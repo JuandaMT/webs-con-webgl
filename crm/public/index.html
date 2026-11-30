@@ -12,7 +12,7 @@
 <div class="app">
   <nav class="nav" id="nav">
     <div class="brand"><span class="logo"></span><b>Clientes</b></div>
-    <button data-view="panel" class="on"><i>◧</i><span>Panel</span></button>
+    <button data-view="panel" class="on"><i>◧</i><span>Panel</span><em class="nb" hidden></em></button>
     <button data-view="clientes"><i>☰</i><span>Clientes</span></button>
     <button data-view="buscar"><i>⌕</i><span>Buscar</span></button>
     <button data-view="ajustes"><i>⚙</i><span>Ajustes</span></button>
@@ -57,6 +57,7 @@
     <button class="btn primary" id="login-go">Entrar</button>
   </form>
 </div>
+<div id="alert" class="alertbar" role="status" hidden><span id="alert-text"></span><button class="btn sm" id="alert-go">Ver</button><button class="btn sm" id="alert-x" aria-label="Cerrar aviso">✕</button></div>
 <div id="toast" class="toast" role="status"></div>
 <script src="/config.js"></script>
 <script src="app.js"></script>
