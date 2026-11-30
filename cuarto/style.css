@@ -28,6 +28,7 @@ button.danger{color:#ff9d9d}
 .pane{position:relative;background:#101216;border:1px solid var(--line);border-radius:12px;overflow:hidden;min-height:0}
 .pane canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
 .hint{position:absolute;left:10px;right:10px;bottom:8px;margin:0;font-size:11px;color:var(--mute);pointer-events:none;text-shadow:0 1px 2px #000}
+.glnote[hidden]{display:none}
 .glnote{position:absolute;inset:0;margin:0;display:grid;place-items:center;text-align:center;padding:24px;color:var(--mute)}
 .panel{border-left:1px solid var(--line);overflow:auto;padding:12px;display:flex;flex-direction:column;gap:12px;max-height:calc(100dvh - 62px)}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px}
