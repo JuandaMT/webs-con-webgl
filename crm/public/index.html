@@ -16,6 +16,7 @@
     <button data-view="clientes"><i>☰</i><span>Clientes</span></button>
     <button data-view="buscar"><i>⌕</i><span>Buscar</span></button>
     <button data-view="ajustes"><i>⚙</i><span>Ajustes</span></button>
+    <div id="who" class="who" hidden></div>
   </nav>
   <main class="main">
     <section id="v-panel" class="view"></section>
@@ -51,10 +52,22 @@
 <div id="login" class="login" hidden>
   <form id="login-form" class="card">
     <div class="brand"><span class="logo"></span><b>Clientes</b></div>
-    <p class="sub">Introduce la contraseña para entrar.</p>
+    <p class="sub">Entra con tu usuario y contraseña.</p>
+    <input id="login-user" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="Usuario" aria-label="Usuario" required>
     <input id="login-pw" type="password" autocomplete="current-password" placeholder="Contraseña" aria-label="Contraseña" required>
     <p id="login-err" class="err" role="alert"></p>
     <button class="btn primary" id="login-go">Entrar</button>
+  </form>
+</div>
+<div id="pwchange" class="login" hidden>
+  <form id="pc-form" class="card">
+    <div class="brand"><span class="logo"></span><b>Cambia tu contraseña</b></div>
+    <p class="sub">Entraste con una contraseña temporal. Elige una nueva para continuar (mínimo 10 caracteres).</p>
+    <input id="pc-cur" type="password" autocomplete="current-password" placeholder="Contraseña temporal" aria-label="Contraseña temporal" required>
+    <input id="pc-new" type="password" autocomplete="new-password" minlength="10" placeholder="Nueva contraseña" aria-label="Nueva contraseña" required>
+    <input id="pc-rep" type="password" autocomplete="new-password" minlength="10" placeholder="Repite la nueva contraseña" aria-label="Repite la nueva contraseña" required>
+    <p id="pc-err" class="err" role="alert"></p>
+    <button class="btn primary" id="pc-go">Guardar y entrar</button>
   </form>
 </div>
 <div id="alert" class="alertbar" role="status" hidden><span id="alert-text"></span><button class="btn sm" id="alert-go">Ver</button><button class="btn sm" id="alert-x" aria-label="Cerrar aviso">✕</button></div>

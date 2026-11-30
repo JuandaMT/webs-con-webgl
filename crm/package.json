@@ -1,5 +1,10 @@
 {
   "name": "crm",
   "private": true,
-  "dependencies": { "@netlify/blobs": "^8.1.0" }
+  "dependencies": {
+    "@netlify/blobs": "^11.1.12"
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  }
 }

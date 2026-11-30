@@ -144,3 +144,21 @@ tr.tot td{border-top:2px solid var(--line);background:#faf9f6}
 .tip small{color:var(--mut)}.tip .key.sq{margin:0 4px 0 0}
 .trend .cardhead{padding:14px 18px 0}.tnote{font-size:13px;margin:10px 18px 0!important}.trend.tbl .tnote{margin:0!important}
 .trendrow{display:flex}.yax{flex:none}.trendrow .trendscroll{flex:1;min-width:0}
+
+/* usuarios y roles */
+.no-create [data-act="new"]{display:none!important}
+.who{margin-top:auto;padding:12px 10px;border-top:1px solid var(--line);font-size:13px;display:flex;flex-direction:column}.who span{color:var(--mut)}
+.ownerrow{display:flex;align-items:center;gap:10px;margin:10px 0}.ownerrow label{margin:0}.ownerrow select{width:auto;min-width:180px}
+.notice{background:#fff7ed;border:1px solid #fed7aa;color:#9a3412;border-radius:10px;padding:8px 12px;font-size:13px;margin:0 0 12px}
+.tempbox{background:#f0fdf4;border:1px solid #bbf7d0;border-radius:10px;padding:12px 14px;margin-bottom:14px}
+.tempbox .pw{font-size:18px;letter-spacing:.04em;background:#fff;border:1px solid var(--line);border-radius:8px;padding:4px 10px;user-select:all}
+.acts{white-space:nowrap}.acts .btn{margin-right:4px}
+.matrix th,.matrix td{text-align:center}.matrix th:first-child,.matrix td:first-child{text-align:left}
+.matrix td.yes{color:var(--s-ganado);font-weight:700}.matrix td.no{color:#b8b6c0}
+#team-add input,#team-add select{width:100%}
+@media(max-width:900px){.who{display:none!important}#team-add{grid-template-columns:1fr!important}}
+
+.tbl select{width:auto;min-width:130px}
+label.btn{font-size:inherit;font-weight:400;color:inherit}
+input:disabled,textarea:disabled,select:disabled{background:#f3f2ee;color:var(--mut);cursor:not-allowed}
+.pipe button:disabled{cursor:not-allowed;opacity:.7}

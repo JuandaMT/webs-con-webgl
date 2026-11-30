@@ -25,10 +25,13 @@ let data = { clients: [] };
 let view = 'panel';
 let openId = null;
 let draft = null; // cliente nuevo aún sin datos: no se guarda hasta que se edita algo
-const filt = { q: '', status: '', mode: 'lista', x: '', sort: null };
+const filt = { q: '', status: '', mode: 'lista', x: '', sort: null, owner: '' };
 
-/* ---------- persistencia ---------- */
-// En local (node server.js) no hay contraseña ni versiones. En Netlify la API pide sesión (token) y X-Rev.
+/* ---------- sesión y persistencia ---------- */
+// Dos modos, detectados por la respuesta de /api/data:
+//  · LOCAL (node server.js): sin usuarios; se guarda el documento entero.
+//  · NUBE (Netlify): usuarios con roles (RBAC). Se sincroniza cliente a cliente y es el SERVIDOR quien comprueba
+//    los permisos y las versiones; lo que aquí se oculta o desactiva es solo comodidad, no seguridad.
 const TOKEN_KEY = 'crm_token';
 const getToken = () => { try { return localStorage.getItem(TOKEN_KEY) || ''; } catch { return ''; } };
 const setToken = (t) => { try { t ? localStorage.setItem(TOKEN_KEY, t) : localStorage.removeItem(TOKEN_KEY); } catch {} };
@@ -36,51 +39,155 @@ const api = (path, opts = {}) => {
   const t = getToken();
   return fetch(path, { ...opts, headers: { ...(opts.headers || {}), ...(t ? { Authorization: 'Bearer ' + t } : {}) } });
 };
-let saveTimer = null, saveFail = false, saving = false, dirty = false;
-let loaded = false, rev = null, conflict = false;
-function save() { clearTimeout(saveTimer); saveTimer = setTimeout(flush, 250); }
+const post = (path, body, method = 'POST') => api(path, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+
+let cloud = false, ME = null, PERMS = new Set(), TEAM = [];
+const can = (p) => !cloud || PERMS.has(p);                                   // en local eres el único usuario: todo permitido
+const canEditC = (c) => !cloud || can('clients.edit_all') || (can('clients.edit_own') && c.owner === ME.id);
+const canDeleteC = (c) => !cloud || can('clients.delete_all') || (can('clients.delete_own') && c.owner === ME.id);
+const ownerName = (id) => (id ? (TEAM.find((t) => t.id === id) || {}).name || 'Persona eliminada' : 'Sin asignar');
+const defaultOwner = () => (cloud ? ME.id : '');
+
+let saveTimer = null, saveFail = false, saving = false, dirty = false, loaded = false;
+let base = new Map(), baseTpl = '[]'; // nube: lo último confirmado por el servidor (un JSON por cliente)
+const snap = (c) => JSON.stringify(c);
+function setBase() { base = new Map(data.clients.map((c) => [c.id, snap(c)])); baseTpl = JSON.stringify(tpls()); }
+function save() { clearTimeout(saveTimer); saveTimer = setTimeout(() => { saveTimer = null; flush(); }, 250); }
 async function flush() {
-  if (!loaded || conflict) return;              // nunca escribir si la carga inicial falló
+  if (!loaded) return;                          // nunca escribir si la carga inicial falló
   if (saving) { dirty = true; return; }
   saving = true;
   try {
-    const headers = { 'Content-Type': 'application/json' };
-    if (rev !== null) headers['X-Rev'] = rev;
-    const r = await api('/api/data', { method: 'PUT', headers, body: JSON.stringify(data) });
-    if (r.status === 401) { showLogin(); return; }   // al volver a entrar se reintenta
-    if (r.status === 409) { onConflict(); return; }
-    if (!r.ok) throw new Error(r.status);
-    rev = r.headers.get('X-Rev') ?? rev; saveFail = false;
-  } catch (e) { saveFail = true; toast('⚠ No se pudo guardar. Revisa la conexión o el servidor.'); }
+    if (cloud) await flushCloud();
+    else {
+      const r = await post('/api/data', data, 'PUT');
+      if (r.status === 401) { showLogin(); return; }
+      if (!r.ok) throw new Error(r.status);
+    }
+    saveFail = false;
+  } catch (e) { saveFail = true; toast('⚠ No se pudo guardar. Revisa la conexión o el servidor.'); if (cloud) setTimeout(save, 8000); }
   finally { saving = false; if (dirty) { dirty = false; save(); } }
 }
-function onConflict() {
-  conflict = true;
-  if (confirm('Los datos se modificaron desde otro dispositivo.\n\nAceptar: recargar y ver la última versión (se pierden tus últimos cambios).\nCancelar: seguir sin guardar.')) location.reload();
-  else toast('⚠ Sin guardar. Recarga la página para ver la última versión.');
+// Qué ha cambiado desde lo confirmado por el servidor: altas/ediciones, bajas y plantillas.
+function diffOps() {
+  const upserts = [], deletes = [], snaps = {}, seen = new Set();
+  for (const c of data.clients) { seen.add(c.id); const s = snap(c); if (base.get(c.id) !== s) { upserts.push(c); snaps[c.id] = s; } }
+  for (const [id, s] of base) if (!seen.has(id)) deletes.push({ id, _v: JSON.parse(s)._v || 0 });
+  const tplNow = JSON.stringify(tpls()), tpl = tplNow !== baseTpl;
+  if (!upserts.length && !deletes.length && !tpl) return null;
+  return { body: { upserts, deletes, ...(tpl ? { templates: tpls() } : {}) }, snaps, tplNow };
+}
+async function flushCloud() {
+  const ops = diffOps(); if (!ops) return;
+  const r = await post('/api/sync', ops.body);
+  if (r.status === 401) { showLogin(); return; }       // al volver a entrar se reintenta
+  if (r.status === 403) { const j = await r.json().catch(() => ({})); if (j.code === 'must_change') showPwChange(); else toast(j.error || 'No tienes permiso.'); return; }
+  if (!r.ok) throw new Error(r.status);
+  applyResults(await r.json(), ops);
+}
+// Respuesta del servidor, operación a operación: lo aceptado se da por guardado; lo rechazado se restaura.
+function applyResults(res, ops) {
+  const msgs = [], replaced = new Set();
+  const put = (cur) => { // el servidor manda su versión: sustituye la local
+    const nc = newClient(cur), i = data.clients.findIndex((x) => x.id === cur.id);
+    if (i >= 0) data.clients[i] = nc; else data.clients.push(nc);
+    base.set(nc.id, snap(nc)); replaced.add(nc.id);
+  };
+  for (const u of res.upserts || []) {
+    const live = data.clients.find((c) => c.id === u.id);
+    if (u.ok) {
+      const sent = JSON.parse(ops.snaps[u.id]); sent._v = u.v; base.set(u.id, JSON.stringify(sent)); if (live) live._v = u.v;
+    } else if (u.current) {
+      put(u.current); msgs.push(u.error === 'conflict' ? `«${u.current.name}» lo modificó otra persona: se cargó su versión.` : `No tienes permiso para modificar «${u.current.name}».`);
+    } else if (u.error === 'forbidden') {
+      data.clients = data.clients.filter((c) => c.id !== u.id); base.delete(u.id); replaced.add(u.id); msgs.push('No tienes permiso para esa operación: se deshizo.');
+    } else if (live) { base.set(u.id, snap(live)); msgs.push(`No se pudo guardar «${live.name}».`); }
+  }
+  for (const d of res.deletes || []) {
+    if (d.ok) base.delete(d.id);
+    else if (d.current) { put(d.current); msgs.push(d.error === 'conflict' ? `«${d.current.name}» cambió mientras lo eliminabas: se restauró.` : `No tienes permiso para eliminar «${d.current.name}»: se restauró.`); }
+    else base.delete(d.id);
+  }
+  if (res.templates === 'ok') baseTpl = ops.tplNow;
+  else if (res.templates === 'forbidden') { data.templates = JSON.parse(baseTpl); msgs.push('No tienes permiso para editar las plantillas.'); }
+  if (msgs.length) { toast('⚠ ' + msgs[0] + (msgs.length > 1 ? ` (+${msgs.length - 1} más)` : '')); render(); if (openId && replaced.has(openId)) openClient(openId); }
+}
+function applyServerData(j) {
+  ME = j.me; PERMS = new Set(j.perms || []); TEAM = j.team || [];
+  data = { clients: (j.clients || []).map((c) => newClient(c)), templates: Array.isArray(j.templates) ? j.templates : null };
+  tpls(); setBase();
 }
 async function loadData() {
   const r = await api('/api/data');
   if (r.status === 401) { showLogin(); return false; }
+  if (r.status === 403) { const j = await r.json().catch(() => ({})); if (j.code === 'must_change') { showPwChange(); return false; } throw new Error(j.error || r.status); }
   if (!r.ok) throw new Error(r.status);
-  data = await r.json(); data.clients = (data.clients || []).map((c) => newClient(c));
-  rev = r.headers.get('X-Rev'); loaded = true; return true;
+  const j = await r.json();
+  if (j.me) { cloud = true; applyServerData(j); } else { data = j; data.clients = (j.clients || []).map((c) => newClient(c)); }
+  loaded = true; applyPerms(); return true;
 }
+// Otras personas también trabajan: cada 45 s (y al volver a la pestaña) se trae lo nuevo, si no hay nada pendiente ni abierto.
+async function refreshCloud() {
+  if (!cloud || !loaded || saving || saveTimer || openId || draft || document.hidden || diffOps()) return;
+  try {
+    const r = await api('/api/data'); if (r.status === 401) { showLogin(); return; } if (!r.ok) return;
+    if (openId || draft || diffOps()) return; // por si el usuario empezó a editar mientras tanto
+    applyServerData(await r.json()); applyPerms(); render();
+  } catch { /* sin conexión: se reintenta en la próxima vuelta */ }
+}
+setInterval(refreshCloud, 45000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshCloud(); });
 
-/* ---------- contraseña (solo cuando la API la pide) ---------- */
-function showLogin() { $('#login').hidden = false; $('#login-pw').focus(); }
+/* ---------- acceso con usuario y contraseña (solo cuando la API lo pide) ---------- */
+const lastUser = () => { try { return localStorage.getItem('crm_user') || ''; } catch { return ''; } };
+function showLogin() {
+  $('#pwchange').hidden = true; $('#login').hidden = false;
+  if (!$('#login-user').value) $('#login-user').value = lastUser();
+  ($('#login-user').value ? $('#login-pw') : $('#login-user')).focus();
+}
+function showPwChange() { $('#login').hidden = true; $('#pwchange').hidden = false; $('#pc-cur').focus(); }
+// Tras entrar (o tras cambiar la contraseña): cargar los datos, o reanudar el guardado si era una sesión caducada.
+async function afterAuth(me) {
+  if (loaded && ME && ME.id === me.id) { flush(); return; }
+  if (loaded) { location.reload(); return; }       // otra persona entró en este navegador: empezar limpio
+  if (await loadData()) { go(view); maybeAlert(); }
+}
 $('#login-form').addEventListener('submit', async (e) => {
   e.preventDefault();
   const btn = $('#login-go'), err = $('#login-err'); btn.disabled = true; err.textContent = '';
   try {
-    const r = await fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: $('#login-pw').value }) });
+    const username = $('#login-user').value.trim();
+    const r = await fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username, password: $('#login-pw').value }) });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) { err.textContent = j.error || 'No se pudo entrar'; return; }
+    try { localStorage.setItem('crm_user', username); } catch {}
     setToken(j.token); $('#login-pw').value = ''; $('#login').hidden = true;
-    if (loaded) flush(); else { if (await loadData()) { go(view); maybeAlert(); } }
+    if (j.me && j.me.mustChange) { showPwChange(); return; }
+    await afterAuth(j.me);
   } catch { err.textContent = 'Sin conexión con el servidor'; }
   finally { btn.disabled = false; }
 });
+$('#pc-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const err = $('#pc-err'), btn = $('#pc-go'); err.textContent = '';
+  if ($('#pc-new').value !== $('#pc-rep').value) { err.textContent = 'Las contraseñas nuevas no coinciden.'; return; }
+  btn.disabled = true;
+  try {
+    const r = await post('/api/account', { currentPassword: $('#pc-cur').value, newPassword: $('#pc-new').value });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) { err.textContent = j.error || 'No se pudo cambiar la contraseña'; return; }
+    setToken(j.token); ['#pc-cur', '#pc-new', '#pc-rep'].forEach((s) => ($(s).value = '')); $('#pwchange').hidden = true;
+    toast('Contraseña cambiada'); await afterAuth(j.me);
+  } catch { err.textContent = 'Sin conexión con el servidor'; }
+  finally { btn.disabled = false; }
+});
+// Muestra u oculta lo que tu rol no puede usar (la seguridad real la aplica el servidor).
+function applyPerms() {
+  document.body.classList.toggle('no-create', !can('clients.create'));
+  const bs = document.querySelector('#nav [data-view="buscar"]'); if (bs) bs.hidden = !can('search.use');
+  const who = $('#who'); if (who) { who.hidden = !cloud; if (cloud) who.innerHTML = `<b>${esc(ME.name)}</b><span>${esc(ME.roleLabel || ME.role)}</span>`; }
+  if (view === 'buscar' && !can('search.use')) go('panel');
+}
 function toast(msg) {
   const t = $('#toast'); t.textContent = msg; t.classList.add('on');
   clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('on'), 2600);
@@ -107,7 +214,7 @@ const DEFAULT_TEMPLATES = [
     text: '{saludo}, te paso la propuesta para {nombre}: {web_propuesta} por {precio}. Incluye el diseño, que se vea bien en el móvil y la puesta en marcha. Si te encaja, empezamos esta semana. ¿Lo hablamos?' },
 ];
 const tpls = () => data.templates || (data.templates = DEFAULT_TEMPLATES.map((t) => ({ ...t })));
-const me = () => data.profile || (data.profile = { name: '' });
+const me = () => (cloud ? { name: ME.name } : data.profile || (data.profile = { name: '' }));
 // {variable} -> valor de la ficha; si falta, queda como [variable] para completarlo a mano antes de enviar.
 function fillTemplate(text, c) {
   const h = new Date().getHours();
@@ -149,7 +256,7 @@ $('#alert-x').onclick = closeAlert;
 function newClient(p = {}) {
   return Object.assign({
     id: uid(), name: '', type: '', address: '', phone: '', email: '', website: '', rating: null, ratingCount: null,
-    placeId: '', lat: null, lng: null, status: 'prospecto', source: '', closedAt: '', notes: '', contacts: [],
+    placeId: '', lat: null, lng: null, status: 'prospecto', source: '', owner: '', closedAt: '', notes: '', contacts: [],
     nextDate: '', nextText: '', soldSite: '', price: null, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
   }, p);
 }
@@ -177,6 +284,7 @@ function render() {
 // Agrupa sin distinguir mayúsculas ni acentos («Joyería» = «joyeria»). Conversión = ganados ÷ (ganados + perdidos).
 const FEW_CLOSED = 5; // con menos cierres que esto, la tasa es poco fiable
 const GROUPS = {
+  owner: { title: 'Conversión por responsable', col: 'Responsable', key: (c) => c.owner || '', name: (c) => (c.owner ? ownerName(c.owner) : ''), empty: 'Sin asignar', hint: 'Ver los clientes de esta persona' },
   type: { title: 'Conversión por tipo de negocio', col: 'Tipo', key: (c) => norm(c.type), name: (c) => (c.type || '').trim(), empty: 'Sin tipo', hint: 'Ver los clientes de este tipo' },
   source: { title: 'Conversión por origen', col: 'Origen', key: (c) => norm(c.source), name: (c) => (c.source || '').trim(), empty: 'Sin origen', hint: 'Ver los clientes de este origen' },
 };
@@ -197,6 +305,7 @@ function groupStats(g) {
 }
 function statsCard() {
   if (!data.clients.length) return '';
+  if (statsBy === 'owner' && !(cloud && can('clients.view_all'))) statsBy = 'type';
   const g = GROUPS[statsBy], rows = groupStats(g), f = TSORT[tsort.k], m = tsort.dir === 'asc' ? 1 : -1;
   rows.sort((a, b) => {
     const x = f(a), y = f(b);
@@ -215,9 +324,9 @@ function statsCard() {
   };
   const note = statsBy === 'source'
     ? 'Origen = la búsqueda de la que salió el cliente (o «Manual»). Compara qué búsquedas rinden más.'
-    : 'Contactados = cualquiera que ya no sea prospecto.';
+    : statsBy === 'owner' ? 'Responsable = la persona a cargo de cada cliente.' : 'Contactados = cualquiera que ya no sea prospecto.';
   return `<div class="card tbl" id="stats" style="margin-top:16px"><div class="cardhead"><h2>${g.title}</h2>
-    <div class="seg"><button data-statsby="type" class="${statsBy === 'type' ? 'on' : ''}">Por tipo</button><button data-statsby="source" class="${statsBy === 'source' ? 'on' : ''}">Por origen</button></div></div>
+    <div class="seg"><button data-statsby="type" class="${statsBy === 'type' ? 'on' : ''}">Por tipo</button><button data-statsby="source" class="${statsBy === 'source' ? 'on' : ''}">Por origen</button>${cloud && can('clients.view_all') ? `<button data-statsby="owner" class="${statsBy === 'owner' ? 'on' : ''}">Por responsable</button>` : ''}</div></div>
     <table><thead><tr>${th('label', g.col)}${th('n', 'Clientes')}${th('reached', 'Contactados', 'hide-m')}${th('won', 'Ganados')}${th('lost', 'Perdidos', 'hide-m')}${th('rate', 'Conversión')}${th('revenue', 'Ingresos', 'hide-m')}</tr></thead><tbody>
     ${rows.map((e) => `<tr class="${e.key ? 'row' : ''}" ${e.key ? `data-q="${esc(e.label)}" title="${g.hint}"` : ''}><td><b>${esc(e.label)}</b></td><td>${e.n}</td><td class="hide-m">${e.reached}</td><td>${e.won}</td><td class="hide-m">${e.lost}</td><td>${rate(e)}</td><td class="hide-m">${money(e.revenue)}</td></tr>`).join('')}
     <tr class="tot"><td><b>Total</b></td><td>${tot.n}</td><td class="hide-m">${tot.reached}</td><td>${tot.won}</td><td class="hide-m">${tot.lost}</td><td>${rate(tot)}</td><td class="hide-m">${money(tot.revenue)}</td></tr></tbody></table>
@@ -414,10 +523,11 @@ const SORTS = { // cada función devuelve un valor comparable; null/'' van siemp
   next: (c) => c.nextDate || null, price: (c) => (c.price == null ? null : +c.price),
 };
 const norm = (s) => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+const ownerOk = (c) => !filt.owner || (filt.owner === 'mine' ? c.owner === (ME && ME.id) : filt.owner === 'none' ? !c.owner : c.owner === filt.owner);
 function filtered() {
   const q = norm(filt.q);
-  const list = data.clients.filter((c) => (!filt.status || c.status === filt.status) && (!filt.x || QUICK[filt.x](c)) &&
-    (!q || norm([c.name, c.address, c.type, c.source, c.phone, c.soldSite].join(' ')).includes(q)));
+  const list = data.clients.filter((c) => (!filt.status || c.status === filt.status) && (!filt.x || QUICK[filt.x](c)) && ownerOk(c) &&
+    (!q || norm([c.name, c.address, c.type, c.source, c.phone, c.soldSite, cloud ? ownerName(c.owner) : ''].join(' ')).includes(q)));
   if (!filt.sort) return list.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   const { k, dir } = filt.sort, f = SORTS[k], m = dir === 'asc' ? 1 : -1;
   return list.sort((a, b) => {
@@ -438,8 +548,8 @@ function toCSV(rows) {
 }
 function exportCSV() {
   const list = filtered();
-  const head = ['Nombre', 'Tipo', 'Origen', 'Estado', 'Teléfono', 'Email', 'Web', 'Dirección', 'Valoración', 'Reseñas', 'Próxima acción (fecha)', 'Qué hacer', 'Web vendida / propuesta', 'Precio', 'Notas', 'Último contacto', 'Creado'];
-  const rows = list.map((c) => [c.name, c.type, c.source, SLABEL[c.status], c.phone, c.email, c.website, c.address, c.rating, c.ratingCount, c.nextDate, c.nextText, c.soldSite, c.price,
+  const head = ['Nombre', 'Tipo', 'Origen', 'Responsable', 'Estado', 'Teléfono', 'Email', 'Web', 'Dirección', 'Valoración', 'Reseñas', 'Próxima acción (fecha)', 'Qué hacer', 'Web vendida / propuesta', 'Precio', 'Notas', 'Último contacto', 'Creado'];
+  const rows = list.map((c) => [c.name, c.type, c.source, cloud ? ownerName(c.owner) : '', SLABEL[c.status], c.phone, c.email, c.website, c.address, c.rating, c.ratingCount, c.nextDate, c.nextText, c.soldSite, c.price,
     c.notes, c.contacts.map((h) => h.date).sort().pop() || '', (c.createdAt || '').slice(0, 10)]);
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([toCSV([head, ...rows])], { type: 'text/csv;charset=utf-8' }));
@@ -455,12 +565,14 @@ function renderClientes() {
       <div class="tools"><input id="f-q" type="search" placeholder="Buscar por nombre, zona, teléfono…" aria-label="Buscar clientes">
       <select id="f-s" aria-label="Filtrar por estado"><option value="">Todos los estados</option>${STATUSES.map(([s, l]) => `<option value="${s}">${l}</option>`).join('')}</select>
       <select id="f-x" aria-label="Filtro rápido"><option value="">Cualquier situación</option><option value="vencida">Acción vencida</option><option value="sinaccion">Sin próxima acción</option><option value="sinweb">Sin web propia</option></select>
+      <select id="f-o" aria-label="Responsable" hidden></select>
       <div class="seg"><button data-mode="lista">Lista</button><button data-mode="tablero">Tablero</button></div>
       <button class="btn" id="csv" title="Descarga en CSV los clientes que estás viendo">Exportar CSV</button></div>
       <div id="c-body"></div>`;
     $('#f-q').oninput = (e) => { filt.q = e.target.value; renderClientesBody(); };
     $('#f-s').onchange = (e) => { filt.status = e.target.value; renderClientesBody(); };
     $('#f-x').onchange = (e) => { filt.x = e.target.value; renderClientesBody(); };
+    $('#f-o').onchange = (e) => { filt.owner = e.target.value; renderClientesBody(); };
     $('#csv').onclick = exportCSV;
     $('#c-body').addEventListener('click', (e) => {
       const th = e.target.closest('[data-sort]'); if (!th) return;
@@ -472,7 +584,16 @@ function renderClientes() {
   }
   renderClientesBody();
 }
+function fillOwnerFilter() { // solo quien ve a todo el equipo tiene sentido que filtre por responsable
+  const sel = $('#f-o'), on = cloud && can('clients.view_all');
+  sel.hidden = !on; if (!on) { filt.owner = ''; return; }
+  sel.innerHTML = `<option value="">Todo el equipo</option><option value="mine">Mis clientes</option><option value="none">Sin asignar</option>` +
+    TEAM.filter((t) => t.id !== (ME && ME.id)).map((t) => `<option value="${esc(t.id)}">${esc(t.name)}</option>`).join('');
+  sel.value = filt.owner;
+}
 function renderClientesBody() {
+  fillOwnerFilter(); $('#csv').hidden = !can('clients.export');
+  const showOwner = cloud && can('clients.view_all');
   const list = filtered(), t = today();
   $('#c-count').textContent = `${list.length} de ${data.clients.length} clientes`;
   document.querySelectorAll('#v-clientes .seg button').forEach((b) => b.classList.toggle('on', b.dataset.mode === filt.mode));
@@ -483,16 +604,16 @@ function renderClientesBody() {
     return `<th class="${cls}" aria-sort="${on ? (filt.sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}"><button class="thb" data-sort="${k}">${label}${on ? (filt.sort.dir === 'asc' ? ' ▲' : ' ▼') : ''}</button></th>`;
   };
   if (filt.mode === 'lista') {
-    body.innerHTML = `<div class="card tbl"><table><thead><tr>${th('name', 'Negocio')}${th('status', 'Estado')}<th class="hide-m">Teléfono</th>${th('next', 'Próxima acción', 'hide-m')}${th('price', 'Precio', 'hide-m')}</tr></thead><tbody>
-      ${list.map((c) => `<tr class="row" data-open="${c.id}"><td class="nm"><b>${esc(c.name)}</b><span>${esc(c.type || c.address)}</span></td><td>${badge(c.status)}</td>
+    body.innerHTML = `<div class="card tbl"><table><thead><tr>${th('name', 'Negocio')}${th('status', 'Estado')}${showOwner ? '<th class="hide-m">Responsable</th>' : ''}<th class="hide-m">Teléfono</th>${th('next', 'Próxima acción', 'hide-m')}${th('price', 'Precio', 'hide-m')}</tr></thead><tbody>
+      ${list.map((c) => `<tr class="row" data-open="${c.id}"><td class="nm"><b>${esc(c.name)}</b><span>${esc(c.type || c.address)}</span></td><td>${badge(c.status)}</td>${showOwner ? `<td class="hide-m">${esc(ownerName(c.owner))}</td>` : ''}
       <td class="hide-m">${esc(c.phone) || '—'}</td><td class="hide-m" ${c.nextDate && c.nextDate < t ? 'style="color:#dc2626"' : ''}>${c.nextDate ? fdate(c.nextDate) + ' · ' + esc(c.nextText) : '—'}</td><td class="hide-m">${money(c.price)}</td></tr>`).join('')}
       </tbody></table>${list.length ? '' : '<p class="empty">Sin resultados.</p>'}</div>`;
   } else {
     body.innerHTML = `<div class="board">${STATUSES.map(([s, l]) => {
       const col = list.filter((c) => c.status === s);
       return `<div class="col" data-col="${s}"><h3><span style="color:var(--s-${s})">● ${l}</span><span>${col.length}</span></h3>${col.map((c) => `
-        <div class="tile" draggable="${COARSE ? 'false' : 'true'}" data-open="${c.id}" data-id="${c.id}"><b>${esc(c.name)}</b><span>${esc(c.type || c.address)}</span>
-        ${c.price ? `<span>${money(c.price)}</span>` : ''}${c.nextDate ? `<div class="nx ${c.nextDate < t ? 'late' : ''}">⏰ ${fdate(c.nextDate)} ${esc(c.nextText)}</div>` : ''}</div>`).join('')}</div>`;
+        <div class="tile" draggable="${COARSE || !canEditC(c) ? 'false' : 'true'}" data-open="${c.id}" data-id="${c.id}"><b>${esc(c.name)}</b><span>${esc(c.type || c.address)}</span>
+        ${c.price ? `<span>${money(c.price)}</span>` : ''}${showOwner && c.owner ? `<span>👤 ${esc(ownerName(c.owner))}</span>` : ''}${c.nextDate ? `<div class="nx ${c.nextDate < t ? 'late' : ''}">⏰ ${fdate(c.nextDate)} ${esc(c.nextText)}</div>` : ''}</div>`).join('')}</div>`;
     }).join('')}</div>`;
     touchDrag(body);
     body.querySelectorAll('.tile').forEach((el) => el.addEventListener('dragstart', (e) => { e.dataTransfer.setData('text/plain', el.dataset.id); }));
@@ -502,6 +623,7 @@ function renderClientesBody() {
       col.addEventListener('drop', (e) => {
         e.preventDefault(); col.classList.remove('over');
         const c = byId(e.dataTransfer.getData('text/plain'));
+        if (c && !canEditC(c)) { toast('No tienes permiso para mover este cliente.'); return; }
         if (c && c.status !== col.dataset.col) { setStatus(c, col.dataset.col); renderClientesBody(); }
       });
     });
@@ -534,11 +656,12 @@ function touchDrag(body) {
     body.querySelectorAll('.col.over').forEach((c) => c.classList.remove('over'));
     const col = drop && tLast ? colAt(tLast.x, tLast.y) : null, c = byId(tdrag.id);
     tdrag = null; justDragged = true; setTimeout(() => (justDragged = false), 400);
-    if (col && c && c.status !== col.dataset.col) { setStatus(c, col.dataset.col); renderClientesBody(); }
+    if (col && c && canEditC(c) && c.status !== col.dataset.col) { setStatus(c, col.dataset.col); renderClientesBody(); }
   };
   body.querySelectorAll('.tile').forEach((el) => {
     el.addEventListener('touchstart', (e) => {
       if (e.touches.length !== 1) { cancel(); return; }
+      const tc = byId(el.dataset.id); if (!tc || !canEditC(tc)) return; // sin permiso de edición no se arrastra
       const t = e.touches[0]; sx = t.clientX; sy = t.clientY; tLast = { x: sx, y: sy };
       timer = setTimeout(() => {
         const r = el.getBoundingClientRect(), ghost = el.cloneNode(true);
@@ -579,11 +702,14 @@ function openClient(id) {
     <div class="sub" style="margin-left:0">${c.rating ? `★ ${c.rating} (${c.ratingCount || 0} reseñas) · ` : ''}${esc(c.type)}</div></div>
     <button class="btn sm" data-act="close" aria-label="Cerrar">✕</button></div>
   <div class="pipe" id="d-pipe">${STATUSES.map(([s, l]) => `<button data-s="${s}" class="${c.status === s ? 'on' : ''}" style="${c.status === s ? `background:var(--s-${s})` : ''}">${l}</button>`).join('')}</div>
+  ${cloud ? (can('clients.assign')
+    ? `<div class="ownerrow"><label for="d-owner">Responsable</label><select id="d-owner" data-k="owner"><option value="">Sin asignar</option>${TEAM.map((t) => `<option value="${esc(t.id)}" ${c.owner === t.id ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select></div>`
+    : `<p class="sub ownerrow">Responsable: <b>${esc(ownerName(c.owner))}</b></p>`) : ''}
   <div class="card sec"><h2>Contacto</h2><div class="f">
     ${field('phone', 'Teléfono', 'tel')}${field('email', 'Email', 'email')}${field('website', 'Web actual', 'url')}${field('type', 'Tipo de negocio')}${field('address', 'Dirección', 'text', 'full')}${field('source', 'Origen (de dónde salió este cliente)', 'text', 'full')}
     <div class="full quick"><button class="btn sm" data-act="call">📞 Llamar</button><button class="btn sm" data-act="wa">💬 WhatsApp</button><button class="btn sm" data-act="mail">✉ Email</button>
     <span>${c.lat != null ? `<a href="https://www.google.com/maps/search/?api=1&query=${c.lat},${c.lng}${c.placeId ? '&query_place_id=' + encodeURIComponent(c.placeId) : ''}" target="_blank" rel="noopener">Ver en Google Maps ↗</a>` : ''} ${safeUrl(c.website) ? `<a href="${esc(c.website)}" target="_blank" rel="noopener" style="margin-left:10px">Abrir web ↗</a>` : ''}</span></div></div></div>
-  <div class="card sec"><h2>Mensaje</h2>
+  <div class="card sec" id="m-card"><h2>Mensaje</h2>
     <select id="m-tpl" aria-label="Plantilla"><option value="">Elige una plantilla…</option>${tpls().map((t) => `<option value="${esc(t.id)}">${esc(t.name)}</option>`).join('')}</select>
     <textarea id="m-text" aria-label="Texto del mensaje" placeholder="El mensaje se rellena con los datos del cliente. Puedes editarlo antes de enviar." style="margin-top:8px"></textarea>
     <div class="quick" style="margin-top:8px"><button class="btn sm" data-act="m-wa">💬 WhatsApp</button><button class="btn sm" data-act="m-mail">✉ Email</button><button class="btn sm" data-act="m-copy">Copiar</button></div>
@@ -594,7 +720,12 @@ function openClient(id) {
   <div class="card sec"><h2>Historial de contactos</h2>
     <div class="addc"><select id="h-type">${CONTACT_TYPES.map((t) => `<option>${t}</option>`).join('')}</select><input type="date" id="h-date" value="${today()}"><input id="h-text" placeholder="Qué se habló…"><button class="btn primary sm" data-act="addc">Añadir</button></div>
     <div class="hist">${c.contacts.length ? c.contacts.map((h) => `<div class="hi"><small>${fdate(h.date)} · ${esc(h.type)}</small><span style="flex:1">${esc(h.text)}</span><button class="btn sm" data-del-h="${h.id}" aria-label="Borrar entrada">✕</button></div>`).join('') : '<p class="empty">Sin contactos registrados.</p>'}</div></div>
-  <p style="margin-top:18px"><button class="btn danger" data-act="del">Eliminar cliente</button></p>`;
+  ${canDeleteC(c) ? '<p style="margin-top:18px"><button class="btn danger" data-act="del">Eliminar cliente</button></p>' : ''}`;
+  if (!canEditC(c)) { // solo lectura: se desactiva todo salvo cerrar y los botones de contacto (el servidor también lo impide)
+    d.querySelectorAll('input[data-k],textarea[data-k],select[data-k],#h-type,#h-date,#h-text,[data-s],[data-act="addc"],[data-del-h]').forEach((x) => (x.disabled = true));
+    const mc = d.querySelector('#m-card'); if (mc) mc.remove();
+    d.querySelector('.top').insertAdjacentHTML('afterend', '<p class="notice">Solo lectura: no puedes modificar este cliente.</p>');
+  }
   d.hidden = false; d.setAttribute('aria-hidden', 'false'); $('#scrim').hidden = false;
   d.scrollTop = 0;
 }
@@ -609,14 +740,15 @@ $('#drawer').addEventListener('change', (e) => {
     const c = byId(openId), t = tpls().find((x) => x.id === e.target.value);
     $('#m-text').value = c && t ? fillTemplate(t.text, c) : ''; return;
   }
-  const c = byId(openId), k = e.target.dataset.k; if (!c || !k) return;
+  const c = byId(openId), k = e.target.dataset.k; if (!c || !k || !canEditC(c)) return;
   let v = e.target.value;
   if (k === 'price') v = v === '' ? null : Math.max(0, +v);
   c[k] = v; touch(c);
 });
 $('#drawer').addEventListener('click', (e) => {
   const c = byId(openId); if (!c) return;
-  const s = e.target.closest('[data-s]');
+  const s = e.target.closest('[data-s]'), act0 = e.target.closest('[data-act]')?.dataset.act;
+  if (!canEditC(c) && (s || e.target.closest('[data-del-h]') || (act0 && !['close', 'call', 'wa', 'mail'].includes(act0)))) return;
   if (s && s.dataset.s !== c.status) { setStatus(c, s.dataset.s); openClient(c.id); return; }
   const dh = e.target.closest('[data-del-h]');
   if (dh) { c.contacts = c.contacts.filter((h) => h.id !== dh.dataset.delH); touch(c); openClient(c.id); return; }
@@ -651,7 +783,7 @@ $('#drawer').addEventListener('click', (e) => {
     if (c.status === 'prospecto') { c.status = 'contactado'; toast('Estado cambiado a «Contactado»'); touch(c); }
     openClient(c.id);
   }
-  if (act === 'del' && confirm(`¿Eliminar a «${c.name}» y todo su historial? No se puede deshacer.`)) {
+  if (act === 'del' && canDeleteC(c) && confirm(`¿Eliminar a «${c.name}» y todo su historial? No se puede deshacer.`)) {
     data.clients = data.clients.filter((x) => x.id !== c.id); save(); closeDrawer();
   }
 });
@@ -661,50 +793,170 @@ document.addEventListener('click', (e) => {
   if (e.target.closest('#drawer')) return;
   const o = e.target.closest('[data-open]'); if (o) { openClient(o.dataset.open); return; }
   if (e.target.closest('[data-act="new"]')) {
-    draft = newClient({ source: 'Manual' }); openClient(draft.id);
+    if (!can('clients.create')) return;
+    draft = newClient({ source: 'Manual', owner: defaultOwner() }); openClient(draft.id);
     $('#drawer [data-k="name"]').focus();
   }
 });
 
 /* ---------- ajustes ---------- */
+let tempBox = null; // contraseña temporal recién generada: se muestra una sola vez
+const fdt = (iso) => (iso ? new Date(iso).toLocaleString('es', { dateStyle: 'short', timeStyle: 'short' }) : 'Nunca');
+function accountCard() {
+  return `<div class="card" style="margin-top:16px"><h2>Mi cuenta</h2>
+    <p class="sub">Has entrado como <b>${esc(ME.username)}</b> · ${esc(ME.roleLabel || ME.role)}</p>
+    ${ME.id === 'root' ? '<p class="sub">Esta es la cuenta de emergencia: su contraseña es la variable <code>CRM_PASSWORD</code> de Netlify (no se cambia desde aquí).</p>' : `
+    <div class="f" style="max-width:560px;margin-top:10px">
+      <div class="full"><label for="ac-name">Tu nombre (sale en los mensajes como <code>{tu_nombre}</code>)</label><input id="ac-name" value="${esc(ME.name)}" maxlength="60"></div>
+      <div><label for="ac-cur">Contraseña actual</label><input id="ac-cur" type="password" autocomplete="current-password"></div>
+      <div><label for="ac-new">Nueva contraseña (mínimo 10)</label><input id="ac-new" type="password" autocomplete="new-password"></div>
+    </div><p><button class="btn primary" id="ac-save">Guardar cambios</button> <span class="sub" id="ac-msg"></span></p>`}
+    <p><button class="btn" id="logout">Cerrar sesión</button></p></div>`;
+}
 function renderAjustes() {
-  $('#v-ajustes').innerHTML = `<header class="head"><div><h1>Ajustes</h1><p class="sub">Copia de seguridad y estado de la configuración.</p></div></header>
-  <div class="card"><h2>Datos</h2><p class="sub">${rev !== null ? 'Se guardan en Netlify Blobs.' : 'Se guardan en <code>crm/data/crm.json</code> (ignorado por git).'} ${data.clients.length} clientes.</p>
-    <p><button class="btn" id="exp">Exportar JSON</button> <label class="btn" style="display:inline-block;margin:0;cursor:pointer">Importar JSON<input id="imp" type="file" accept="application/json" hidden></label></p></div>
+  const exp = can('clients.export'), imp = can('data.import'), tplEdit = can('templates.edit');
+  $('#v-ajustes').innerHTML = `<header class="head"><div><h1>Ajustes</h1><p class="sub">${cloud ? 'Tu cuenta, el equipo y la configuración.' : 'Copia de seguridad y estado de la configuración.'}</p></div></header>
+  ${cloud ? accountCard() : ''}
+  ${cloud && can('users.manage') ? `<div class="card" style="margin-top:16px"><h2>Equipo</h2><div id="team-box"><p class="sub">Cargando…</p></div></div>
+    <div class="card" style="margin-top:16px"><h2>Roles y permisos</h2><div id="roles-box"><p class="sub">Cargando…</p></div></div>` : ''}
+  <div class="card" style="margin-top:16px"><h2>Datos</h2><p class="sub">${cloud ? 'Se guardan en Netlify Blobs, con una copia diaria durante 30 días.' : 'Se guardan en <code>crm/data/crm.json</code> (ignorado por git).'} ${data.clients.length} clientes${cloud && !can('clients.view_all') ? ' (los tuyos)' : ''}.</p>
+    <p>${exp ? '<button class="btn" id="exp">Exportar JSON</button> ' : ''}${imp ? '<label class="btn" style="display:inline-block;margin:0;cursor:pointer">Importar JSON<input id="imp" type="file" accept="application/json" hidden></label>' : ''}${!exp && !imp ? '<span class="sub">Tu rol no permite exportar ni importar.</span>' : ''}</p></div>
   <div class="card" style="margin-top:16px"><h2>Google Maps</h2><p class="sub">${CFG.googleMapsKey ? 'Clave de Google Maps cargada.' : 'Sin clave. En local: <code>config.local.js</code>. En Netlify: variable <code>GOOGLE_MAPS_KEY</code>.'}</p></div>
   <div class="card" style="margin-top:16px"><h2>Mensajes</h2>
-    <p class="sub">Plantillas para WhatsApp y email, con variables: <code>{nombre}</code> <code>{tipo}</code> <code>{saludo}</code> <code>{tu_nombre}</code> <code>{web_actual}</code> <code>{web_propuesta}</code> <code>{precio}</code>. Si falta un dato en la ficha, sale como [campo] para completarlo.</p>
-    <div style="max-width:320px;margin:12px 0"><label for="me-name">Tu nombre (para <code>{tu_nombre}</code>)</label><input id="me-name" value="${esc(me().name)}"></div>
-    <div id="tpls">${tpls().map((t) => `<div class="tpl" data-t="${esc(t.id)}"><div class="f"><div><label>Nombre</label><input data-tk="name" value="${esc(t.name)}"></div><div><label>Asunto (email)</label><input data-tk="subject" value="${esc(t.subject)}"></div></div>
+    <p class="sub">Plantillas para WhatsApp y email, con variables: <code>{nombre}</code> <code>{tipo}</code> <code>{saludo}</code> <code>{tu_nombre}</code> <code>{web_actual}</code> <code>{web_propuesta}</code> <code>{precio}</code>. Si falta un dato en la ficha, sale como [campo] para completarlo.${tplEdit ? '' : ' Las plantillas las gestiona un administrador.'}</p>
+    ${cloud ? '' : `<div style="max-width:320px;margin:12px 0"><label for="me-name">Tu nombre (para <code>{tu_nombre}</code>)</label><input id="me-name" value="${esc(me().name)}"></div>`}
+    ${tplEdit ? `<div id="tpls">${tpls().map((t) => `<div class="tpl" data-t="${esc(t.id)}"><div class="f"><div><label>Nombre</label><input data-tk="name" value="${esc(t.name)}"></div><div><label>Asunto (email)</label><input data-tk="subject" value="${esc(t.subject)}"></div></div>
       <textarea data-tk="text" aria-label="Texto de la plantilla">${esc(t.text)}</textarea><button class="btn sm danger" data-tdel>Eliminar plantilla</button></div>`).join('')}</div>
-    <p><button class="btn" id="tpl-add">+ Añadir plantilla</button> <button class="btn" id="tpl-reset">Restaurar ejemplos</button></p></div>
-  ${getToken() ? '<div class="card" style="margin-top:16px"><h2>Sesión</h2><p><button class="btn" id="logout">Cerrar sesión</button></p></div>' : ''}`;
-  $('#me-name').onchange = (e) => { me().name = e.target.value.trim(); save(); };
-  $('#tpls').addEventListener('change', (e) => {
-    const k = e.target.dataset.tk, id = e.target.closest('.tpl')?.dataset.t, t = tpls().find((x) => x.id === id);
-    if (k && t) { t[k] = e.target.value; save(); }
-  });
-  $('#tpls').addEventListener('click', (e) => {
-    const del = e.target.closest('[data-tdel]'); if (!del) return;
-    const t = tpls().find((x) => x.id === del.closest('.tpl').dataset.t);
-    if (t && confirm(`¿Eliminar la plantilla «${t.name}»?`)) { data.templates = tpls().filter((x) => x !== t); save(); renderAjustes(); }
-  });
-  $('#tpl-add').onclick = () => { tpls().push({ id: uid(), name: 'Nueva plantilla', subject: '', text: '' }); save(); renderAjustes(); };
-  $('#tpl-reset').onclick = () => { if (confirm('Se sustituirán todas tus plantillas por las de ejemplo. ¿Continuar?')) { data.templates = DEFAULT_TEMPLATES.map((t) => ({ ...t })); save(); renderAjustes(); } };
+    <p><button class="btn" id="tpl-add">+ Añadir plantilla</button> <button class="btn" id="tpl-reset">Restaurar ejemplos</button></p>`
+      : `<ul class="sub" style="margin:10px 0 0 18px">${tpls().map((t) => `<li>${esc(t.name)}</li>`).join('')}</ul>`}</div>`;
+
+  if ($('#me-name')) $('#me-name').onchange = (e) => { me().name = e.target.value.trim(); save(); };
+  if (tplEdit) {
+    $('#tpls').addEventListener('change', (e) => {
+      const k = e.target.dataset.tk, id = e.target.closest('.tpl')?.dataset.t, t = tpls().find((x) => x.id === id);
+      if (k && t) { t[k] = e.target.value; save(); }
+    });
+    $('#tpls').addEventListener('click', (e) => {
+      const del = e.target.closest('[data-tdel]'); if (!del) return;
+      const t = tpls().find((x) => x.id === del.closest('.tpl').dataset.t);
+      if (t && confirm(`¿Eliminar la plantilla «${t.name}»?`)) { data.templates = tpls().filter((x) => x !== t); save(); renderAjustes(); }
+    });
+    $('#tpl-add').onclick = () => { tpls().push({ id: uid(), name: 'Nueva plantilla', subject: '', text: '' }); save(); renderAjustes(); };
+    $('#tpl-reset').onclick = () => { if (confirm('Se sustituirán todas las plantillas por las de ejemplo. ¿Continuar?')) { data.templates = DEFAULT_TEMPLATES.map((t) => ({ ...t })); save(); renderAjustes(); } };
+  }
   if ($('#logout')) $('#logout').onclick = () => { setToken(''); location.reload(); };
-  $('#exp').onclick = () => {
+  if ($('#ac-save')) $('#ac-save').onclick = saveAccount;
+  if ($('#team-box')) { bindTeam(); loadTeam(); loadRoles(); }
+  if ($('#exp')) $('#exp').onclick = () => {
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
+    const out = cloud ? { clients: data.clients, templates: tpls() } : data;
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(out, null, 2)], { type: 'application/json' }));
     a.download = `crm-${today()}.json`; a.click(); URL.revokeObjectURL(a.href);
   };
-  $('#imp').onchange = async (e) => {
+  if ($('#imp')) $('#imp').onchange = async (e) => {
     try {
       const j = JSON.parse(await e.target.files[0].text());
       if (!Array.isArray(j.clients)) throw 0;
-      if (!confirm(`Esto reemplazará tus ${data.clients.length} clientes por ${j.clients.length} del archivo. ¿Continuar?`)) return;
-      data = { clients: j.clients.map((c) => newClient(c)), templates: Array.isArray(j.templates) ? j.templates : data.templates, profile: j.profile || data.profile }; save(); renderAjustes(); toast('Datos importados');
+      if (!confirm(`Esto reemplazará los ${data.clients.length} clientes actuales por ${j.clients.length} del archivo. ¿Continuar?`)) return;
+      if (cloud) {
+        const r = await post('/api/sync', { replaceAll: j.clients.map(({ _v, ...c }) => c) }), res = await r.json().catch(() => ({}));
+        if (!r.ok) { toast('⚠ ' + (res.error || 'No se pudo importar')); return; }
+        if (Array.isArray(j.templates)) await post('/api/sync', { templates: j.templates });
+        await loadData(); render(); toast('Datos importados');
+      } else {
+        data = { clients: j.clients.map((c) => newClient(c)), templates: Array.isArray(j.templates) ? j.templates : data.templates, profile: j.profile || data.profile }; save(); renderAjustes(); toast('Datos importados');
+      }
     } catch { toast('Archivo no válido'); }
   };
+}
+async function saveAccount() {
+  const body = {}, name = $('#ac-name').value.trim(), np = $('#ac-new').value, msg = $('#ac-msg');
+  if (name && name !== ME.name) body.name = name;
+  if (np) { body.newPassword = np; body.currentPassword = $('#ac-cur').value; }
+  if (!Object.keys(body).length) { msg.textContent = 'No hay cambios.'; return; }
+  const r = await post('/api/account', body), j = await r.json().catch(() => ({}));
+  if (!r.ok) { msg.textContent = j.error || 'No se pudo guardar.'; return; }
+  ME = j.me; if (j.token) setToken(j.token);
+  TEAM = TEAM.map((t) => (t.id === ME.id ? { ...t, name: ME.name } : t));
+  $('#ac-cur').value = $('#ac-new').value = ''; msg.textContent = 'Guardado ✓'; applyPerms();
+}
+/* equipo (solo con permiso users.manage; el servidor lo vuelve a comprobar) */
+async function userCall(method, path, body, okMsg) {
+  const r = await post(path, body || {}, method), j = await r.json().catch(() => ({}));
+  if (!r.ok) { toast('⚠ ' + (j.error || 'No se pudo completar la acción')); return null; }
+  if (okMsg) toast(okMsg);
+  return j;
+}
+async function loadTeam() {
+  const box = $('#team-box'); if (!box) return;
+  const r = await api('/api/users'); if (!r.ok) { box.innerHTML = '<p class="sub">No se pudo cargar el equipo.</p>'; return; }
+  const { users } = await r.json();
+  TEAM = [{ id: 'root', name: 'Administrador' }, ...users.filter((u) => !u.builtin && u.active).map((u) => ({ id: u.id, name: u.name }))];
+  const role = (u) => `<select data-role="${u.id}" aria-label="Rol de ${esc(u.name)}" ${u.builtin || u.id === ME.id ? 'disabled' : ''}>${['admin', 'comercial', 'lector'].map((k) => `<option value="${k}" ${u.role === k ? 'selected' : ''}>${esc(ROLE_LABELS[k])}</option>`).join('')}</select>`;
+  const owned = (id) => data.clients.filter((c) => c.owner === id).length;
+  box.innerHTML = `${tempBox ? `<div class="tempbox" role="status"><div>Contraseña temporal de <b>${esc(tempBox.name)}</b> (usuario <code>${esc(tempBox.username)}</code>):</div>
+      <div><code class="pw" id="tmp-pw">${esc(tempBox.pw)}</code> <button class="btn sm" data-tact="copy">Copiar</button> <button class="btn sm" data-tact="hide">Ocultar</button></div>
+      <p class="sub" style="margin:6px 0 0">Cópiala ahora: no se vuelve a mostrar. Tendrá que cambiarla al entrar por primera vez.</p></div>` : ''}
+    <div class="tbl"><table><thead><tr><th>Nombre</th><th>Usuario</th><th>Rol</th><th>Estado</th><th class="hide-m">Último acceso</th><th></th></tr></thead><tbody>
+    ${users.map((u) => `<tr data-uid="${esc(u.id)}"><td><b>${esc(u.name)}</b>${u.mustChange ? ' <small class="sub">(pendiente de cambiar contraseña)</small>' : ''}</td><td><code>${esc(u.username)}</code></td>
+      <td>${role(u)}</td><td>${u.active ? '<span class="badge" style="background:var(--s-ganado)">Activo</span>' : '<span class="badge" style="background:var(--s-prospecto)">Desactivado</span>'}</td>
+      <td class="hide-m">${u.builtin ? 'Cuenta de emergencia' : esc(fdt(u.lastLogin))}</td>
+      <td class="acts">${u.builtin || u.id === ME.id ? '' : `<button class="btn sm" data-tact="toggle" data-active="${u.active ? 1 : 0}">${u.active ? 'Desactivar' : 'Activar'}</button> <button class="btn sm" data-tact="reset">Restablecer contraseña</button> <button class="btn sm danger" data-tact="del" data-owned="${owned(u.id)}">Eliminar</button>`}</td></tr>`).join('')}
+    </tbody></table></div>
+    <form id="team-add" class="f" style="max-width:640px;margin-top:14px;grid-template-columns:1fr 1fr 1fr auto;align-items:end">
+      <div><label for="nu-name">Nombre</label><input id="nu-name" required maxlength="60" placeholder="Ana García"></div>
+      <div><label for="nu-user">Usuario</label><input id="nu-user" required maxlength="32" pattern="[a-zA-Z0-9][a-zA-Z0-9._\\-]{2,31}" placeholder="ana" autocapitalize="none"></div>
+      <div><label for="nu-role">Rol</label><select id="nu-role">${['comercial', 'lector', 'admin'].map((k) => `<option value="${k}">${esc(ROLE_LABELS[k])}</option>`).join('')}</select></div>
+      <button class="btn primary">Crear usuario</button></form>`;
+}
+const ROLE_LABELS = { admin: 'Admin', comercial: 'Comercial', lector: 'Solo lectura' };
+function bindTeam() {
+  const box = $('#team-box');
+  box.addEventListener('submit', async (e) => {
+    if (e.target.id !== 'team-add') return; e.preventDefault();
+    const j = await userCall('POST', '/api/users', { name: $('#nu-name').value, username: $('#nu-user').value, role: $('#nu-role').value }, 'Usuario creado');
+    if (j) { tempBox = { name: j.user.name, username: j.user.username, pw: j.tempPassword }; loadTeam(); }
+  });
+  box.addEventListener('change', async (e) => {
+    const sel = e.target.closest('[data-role]'); if (!sel) return;
+    if (await userCall('PATCH', '/api/users/' + sel.dataset.role, { role: sel.value }, 'Rol actualizado')) await reloadData();
+    loadTeam();
+  });
+  box.addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-tact]'); if (!b) return;
+    const tr = b.closest('tr'), id = tr && tr.dataset.uid, name = tr ? tr.querySelector('b').textContent : '';
+    switch (b.dataset.tact) {
+      case 'copy': (navigator.clipboard ? navigator.clipboard.writeText(tempBox.pw) : Promise.reject()).then(() => toast('Contraseña copiada'), () => toast('Cópiala a mano')); break;
+      case 'hide': tempBox = null; loadTeam(); break;
+      case 'toggle': await userCall('PATCH', '/api/users/' + id, { active: b.dataset.active !== '1' }, b.dataset.active === '1' ? 'Usuario desactivado' : 'Usuario activado'); await reloadData(); loadTeam(); break;
+      case 'reset': {
+        if (!confirm(`¿Restablecer la contraseña de ${name}? Se cerrará su sesión y tendrá que cambiarla al entrar.`)) break;
+        const j = await userCall('PATCH', '/api/users/' + id, { resetPassword: true });
+        if (j) { tempBox = { name, username: tr.querySelector('code').textContent, pw: j.tempPassword }; loadTeam(); }
+        break;
+      }
+      case 'del': {
+        const n = +b.dataset.owned;
+        if (!confirm(`¿Eliminar a ${name}?${n ? ` Sus ${n} cliente${n > 1 ? 's' : ''} quedarán sin responsable.` : ''} No se puede deshacer.`)) break;
+        if (await userCall('DELETE', '/api/users/' + id, {}, 'Usuario eliminado')) { await reloadData(); loadTeam(); }
+        break;
+      }
+    }
+  });
+}
+// Vuelve a pedir los datos (cambian los responsables o los permisos): solo si no hay cambios pendientes.
+async function reloadData() {
+  if (!cloud || diffOps()) return;
+  const r = await api('/api/data'); if (!r.ok) return;
+  applyServerData(await r.json()); applyPerms();
+}
+async function loadRoles() {
+  const box = $('#roles-box'); if (!box) return;
+  const r = await api('/api/roles'); if (!r.ok) { box.innerHTML = '<p class="sub">No se pudo cargar.</p>'; return; }
+  const { roles, permissions } = await r.json(), keys = Object.keys(roles);
+  box.innerHTML = `<p class="sub">Cada rol tiene permisos fijos; el servidor los comprueba en cada operación.</p><div class="tbl"><table class="matrix"><thead><tr><th>Permiso</th>${keys.map((k) => `<th title="${esc(roles[k].desc)}">${esc(roles[k].label)}</th>`).join('')}</tr></thead><tbody>
+    ${Object.entries(permissions).map(([p, label]) => `<tr><td>${esc(label)}</td>${keys.map((k) => (roles[k].perms.includes(p) ? '<td class="yes" aria-label="Sí">✓</td>' : '<td class="no" aria-label="No">—</td>')).join('')}</tr>`).join('')}</tbody></table></div>
+    <ul class="sub" style="margin:10px 0 0 18px">${keys.map((k) => `<li><b>${esc(roles[k].label)}</b>: ${esc(roles[k].desc)}</li>`).join('')}</ul>`;
 }
 
 /* ---------- buscador Google Maps (Places API nueva) ---------- */
@@ -749,6 +1001,7 @@ const toResult = (p, type) => ({
 
 // kind 'zona': «tipo en zona» (reemplaza resultados). kind 'area': solo el tipo, dentro del mapa visible (suma a lo ya encontrado).
 async function runSearch(kind) {
+  if (!can('search.use')) return;
   await mapsReady; if (!map) return;
   const type = $('#q-type').value.trim(), zone = $('#q-zone').value.trim();
   if (!type) { $('#q-type').focus(); return; }
@@ -832,7 +1085,7 @@ function highlight(i, scroll) {
 }
 function refreshSearchSaved() { if (map && found.length) drawResults(false); }
 function saveResults(list) {
-  list.forEach((r) => { if (!isSaved(r)) data.clients.unshift(newClient({ ...r })); sel.delete(r.placeId); });
+  list.forEach((r) => { if (!isSaved(r)) data.clients.unshift(newClient({ ...r, owner: defaultOwner() })); sel.delete(r.placeId); });
   save(); drawResults(false);
   toast(list.length === 1 ? `«${list[0].name}» guardado como prospecto` : `${list.length} negocios guardados como prospectos`);
 }
@@ -858,5 +1111,5 @@ $('#save-sel').onclick = () => saveResults(pickable().filter((r) => sel.has(r.pl
 /* ---------- arranque ---------- */
 (async function init() {
   try { await loadData(); } catch { toast('No se pudo leer los datos. Revisa la conexión o el servidor.'); }
-  go('panel'); maybeAlert();
+  go('panel'); if (loaded) maybeAlert();
 })();

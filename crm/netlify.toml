@@ -1,6 +1,9 @@
 [build]
   publish = "public"
 
+[build.environment]
+  NODE_VERSION = "22"   # @netlify/blobs 11 (escrituras condicionales) exige Node 22 o superior
+
 [functions]
   directory = "netlify/functions"
 

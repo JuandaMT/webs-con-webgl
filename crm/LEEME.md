@@ -38,13 +38,13 @@ Sin clave, todo funciona salvo el buscador (puedes añadir clientes a mano).
 - Aun así, como GitHub Pages publica el repo, el código del CRM es público (sin datos ni claves). Si no quieres eso, no lo hagas commit.
 - Ajustes → Exportar/Importar JSON para copias de seguridad.
 
-## Versión en Netlify (con contraseña)
+## Versión en Netlify (equipo, usuarios y roles)
 
-La misma web puede vivir en Netlify: la API es una función (`netlify/functions/api.mjs`), los clientes se guardan en **Netlify Blobs** y todo está detrás de una contraseña. El modo local (`node crm/server.js`) sigue funcionando igual, sin contraseña.
+La misma web puede vivir en Netlify para trabajar en equipo: la API es una función (`netlify/functions/api.mjs`), los datos se guardan en **Netlify Blobs** y cada persona entra con su **usuario y contraseña**, con un **rol** que decide qué puede ver y hacer. El modo local (`node crm/server.js`) sigue siendo de una sola persona y sin usuarios, como siempre.
 
 ### Desplegar
 
-Desde la carpeta `crm/` (necesitas `npm i -g netlify-cli` y `netlify login`):
+Desde la carpeta `crm/` (necesitas `npm i -g netlify-cli` y `netlify login`). Requiere **Node 22** (ya fijado en `netlify.toml`; si el despliegue se queja de la versión, pon `NODE_VERSION=22` en las variables del sitio).
 
 ```bash
 npm install
@@ -55,29 +55,66 @@ Variables de entorno (ponlas **antes** de desplegar):
 
 ```bash
 netlify env:set CRM_PASSWORD "una-contraseña-larga-y-única" --site <ID_DEL_SITIO>
+netlify env:set CRM_SECRET "$(openssl rand -base64 48)" --site <ID_DEL_SITIO>
 netlify env:set GOOGLE_MAPS_KEY "tu-clave" --site <ID_DEL_SITIO>      # opcional (buscador)
 ```
 
-Opcionales: `CRM_SECRET` (firma de sesiones; si no, se usa la contraseña), `CRM_CURRENCY` (por defecto `EUR`), `CRM_REGION` (`es`, `co`…), `CRM_LANGUAGE`, `CRM_CENTER` (`lat,lng` del mapa), `CRM_ZOOM`, `CRM_MAP_ID`.
+- `CRM_PASSWORD`: contraseña de la cuenta de emergencia **`admin`** (obligatoria).
+- `CRM_SECRET`: clave con la que se firman las sesiones, **mínimo 32 caracteres aleatorios** (obligatoria; sin ella la API se niega a funcionar). No la cambies si no hace falta: invalida las sesiones de todos.
+- Opcionales: `CRM_CURRENCY` (por defecto `EUR`), `CRM_PHONE_PREFIX` (WhatsApp, por defecto `34`), `CRM_REGION` (`es`, `co`…), `CRM_LANGUAGE`, `CRM_CENTER` (`lat,lng` del mapa), `CRM_ZOOM`, `CRM_MAP_ID`.
 
 ```bash
 netlify deploy --prod --dir public --functions netlify/functions --site <ID_DEL_SITIO>
 ```
 
-Si cambias la contraseña, vuelve a desplegar: las sesiones abiertas dejan de valer.
+### Primer acceso y creación del equipo
+
+1. Entra con usuario **`admin`** y la contraseña `CRM_PASSWORD`. Es una cuenta de emergencia: su contraseña vive en Netlify, no en la base de datos, y no se puede desactivar ni cambiar desde la web.
+2. En **Ajustes → Equipo** crea a cada persona (nombre, usuario y rol). Se genera una **contraseña temporal** que se muestra una sola vez: pásasela por un canal privado.
+3. La persona entra, y la web le obliga a elegir su propia contraseña (mínimo 10 caracteres) antes de ver nada.
+4. Conviene crear tu propio usuario con rol **Admin** y usar la cuenta `admin` solo como recuperación.
+
+### Roles y permisos
+
+Los permisos de cada rol están fijados en el servidor (`netlify/lib/rbac.mjs`) y se ven en **Ajustes → Roles y permisos**.
+
+| Permiso | Admin | Comercial | Solo lectura |
+|---|:-:|:-:|:-:|
+| Ver todos los clientes (sin esto, solo los suyos) | ✓ | | ✓ |
+| Crear clientes | ✓ | ✓ | |
+| Editar / eliminar sus clientes | ✓ | ✓ | |
+| Editar / eliminar cualquier cliente | ✓ | | |
+| Asignar o cambiar el responsable | ✓ | | |
+| Exportar clientes | ✓ | ✓ | |
+| Importar datos (reemplaza todo) | ✓ | | |
+| Usar el buscador de Google Maps | ✓ | ✓ | |
+| Editar las plantillas de mensaje | ✓ | | |
+| Gestionar usuarios | ✓ | | |
+
+- Cada cliente tiene un **responsable**. Quien crea un cliente (a mano o desde Buscar) queda como responsable; solo un admin puede reasignarlo. Un comercial solo ve los clientes de los que es responsable.
+- Los clientes anteriores a los usuarios no tienen responsable: solo los ven Admin y Solo lectura, y un admin puede asignárselos a alguien.
+- Los admin y Solo lectura tienen en el Panel la conversión **por responsable**, y en Clientes un filtro por responsable.
+- Para añadir o cambiar un permiso, edita `rbac.mjs`: es la única definición, la web la lee del servidor.
+
+### Cómo se protege
+
+- **Los permisos los aplica el servidor en cada operación**, no la web: ocultar un botón es solo comodidad. Aunque alguien llame a la API a mano, no puede ver, editar, borrar, asignar ni importar lo que su rol no permite.
+- Contraseñas guardadas con *scrypt* (nunca en claro). Las sesiones son tokens firmados que duran 14 días; **cambiar el rol, desactivar, restablecer la contraseña o eliminar a alguien cierra sus sesiones al instante**.
+- 10 intentos fallidos seguidos bloquean el acceso 15 minutos, por IP y por usuario. Los mensajes de error no revelan si un usuario existe.
+- Se guarda **cliente a cliente**, con un número de versión por registro: si dos personas editan el mismo cliente a la vez, la segunda recibe un aviso y ve la versión de la primera en vez de pisarla. Editar clientes distintos a la vez no genera conflictos. Los datos de los demás se refrescan solos cada 45 s.
+- Cada dato que llega se valida en el servidor (campos permitidos, tipos, longitudes).
+- Copia de seguridad automática **una por día** (estado anterior a la primera escritura del día), conservadas 30 días, en Blobs (`backup-AAAA-MM-DD`).
+- La web no se indexa (`noindex`) y no admite iframes.
 
 ### Después de desplegar
 
 - **Clave de Maps:** en Google Cloud restríngela al dominio `https://mi-crm.netlify.app/*` (la clave llega al navegador, como en cualquier mapa web).
-- **Pasar tus datos de local a la nube:** en local, Ajustes → Exportar JSON; en la web de Netlify, Ajustes → Importar JSON.
-- **Probar en local con Netlify:** crea `crm/.env` con `CRM_PASSWORD=...` (está en `.gitignore`) y ejecuta `netlify dev --cwd crm --port 5177`.
+- **Pasar tus datos de local a la nube:** en local, Ajustes → Exportar JSON; en la web de Netlify, entra como admin y Ajustes → Importar JSON. Luego asigna los clientes a cada responsable.
+- **Si ya tenías la versión anterior desplegada** (una sola contraseña): tus clientes se conservan; todas las sesiones caducan y tendrás que entrar como `admin` con `CRM_PASSWORD`. Falta definir `CRM_SECRET`.
+- **Probar en local con Netlify:** crea `crm/.env` con `CRM_PASSWORD=...` y `CRM_SECRET=...` (está en `.gitignore`) y ejecuta `netlify dev --cwd crm --port 5177`.
 
-### Cómo se protege
+### Límites que conviene conocer
 
-- Sin sesión, la API devuelve 401. La sesión es un token firmado que dura 30 días y se guarda en el navegador (Ajustes → Cerrar sesión la borra).
-- 10 contraseñas erróneas seguidas bloquean los nuevos inicios de sesión 15 minutos. Las sesiones ya abiertas no se ven afectadas.
-- Si falta `CRM_PASSWORD`, la API se niega a funcionar (no queda abierta por error).
-- Si abres el CRM en dos dispositivos, cada guardado lleva el número de versión: si otro dispositivo guardó antes, avisa en vez de pisar sus cambios.
-- Se conserva una copia de la versión anterior (`data.bak` en Blobs).
-- La web no se indexa (`noindex`) y no admite iframes.
-
+- Las sesiones se guardan en el navegador (`localStorage`): quien tenga acceso a ese navegador está dentro hasta que cierre sesión o caduque. Cierra sesión en equipos compartidos.
+- No hay registro de auditoría (quién cambió qué) ni recuperación de contraseña por correo: si alguien olvida la suya, un admin la restablece desde Equipo.
+- Las pruebas del control de escrituras simultáneas se hicieron contra el emulador local de Blobs; en producción se apoyan en que Netlify garantiza la atomicidad de las escrituras condicionales.

@@ -1,30 +1,20 @@
-// API del CRM para Netlify: login con contraseña + datos en Netlify Blobs.
-// Variables de entorno: CRM_PASSWORD (obligatoria), CRM_SECRET (opcional, firma de sesiones),
-// GOOGLE_MAPS_KEY, CRM_REGION, CRM_LANGUAGE, CRM_CURRENCY, CRM_CENTER ("lat,lng"), CRM_ZOOM, CRM_MAP_ID, CRM_PHONE_PREFIX.
-import { getStore } from '@netlify/blobs';
-import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
+// API del CRM para Netlify: usuarios con roles (RBAC) + datos en Netlify Blobs.
+// Variables de entorno: CRM_PASSWORD (obligatoria: contraseña de la cuenta de emergencia «admin»),
+// CRM_SECRET (obligatoria, 32+ caracteres aleatorios: firma de las sesiones), GOOGLE_MAPS_KEY, CRM_REGION, CRM_LANGUAGE, CRM_CURRENCY,
+// CRM_CENTER ("lat,lng"), CRM_ZOOM, CRM_MAP_ID, CRM_PHONE_PREFIX.
+import { HttpError, json, sleep } from '../lib/util.mjs';
+import { ROLES, PERMISSIONS, hasPerm, canSee } from '../lib/rbac.mjs';
+import {
+  authenticate, readUsers, updateUsers, rootUser, publicUser, makeToken, hashPassword, checkPassword, validPassword,
+  tempPassword, newId, sameStr, failKeys, isBlocked, recordFail, clearFail, ROOT_ID,
+} from '../lib/auth.mjs';
+import { readDoc, applySync, unassignOwner } from '../lib/data.mjs';
 
 export const config = { path: ['/api/*', '/config.js'] };
 
-const SESSION_MS = 30 * 24 * 3600 * 1000;   // la sesión dura 30 días
-const MAX_FAILS = 10, FAIL_WINDOW_MS = 15 * 60 * 1000;
-const MAX_BODY = 5_000_000;                  // Netlify limita las peticiones a ~6 MB
+const MAX_BODY = 5_000_000; // Netlify limita las peticiones a ~6 MB
 
-const json = (o, s = 200, extra = {}) => new Response(JSON.stringify(o), {
-  status: s, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...extra },
-});
-const sha = (s) => createHash('sha256').update(String(s)).digest();
-const same = (a, b) => timingSafeEqual(sha(a), sha(b));
-const hmac = (exp) => createHmac('sha256', process.env.CRM_SECRET || process.env.CRM_PASSWORD).update('crm-session:' + exp).digest('hex');
-
-const makeToken = () => { const exp = Date.now() + SESSION_MS; return exp + '.' + hmac(exp); };
-function validToken(req) {
-  const m = /^Bearer (\d+)\.([0-9a-f]{64})$/.exec(req.headers.get('authorization') || '');
-  if (!m || Number(m[1]) < Date.now()) return false;
-  return timingSafeEqual(Buffer.from(m[2]), Buffer.from(hmac(m[1])));
-}
-
-// Configuración del navegador (clave de Maps incluida: es una clave de navegador, restríngela por dominio en Google Cloud).
+// Configuración del navegador (la clave de Maps es de navegador: restríngela por dominio en Google Cloud).
 function configJs() {
   const e = process.env;
   const cfg = {
@@ -39,57 +29,148 @@ function configJs() {
   });
 }
 
-async function login(req) {
-  const auth = getStore('crm-auth');
-  const now = Date.now();
-  let f = await auth.get('fails', { type: 'json' }).catch(() => null);
-  if (!f || now - f.since > FAIL_WINDOW_MS) f = { n: 0, since: now };
-  if (f.n >= MAX_FAILS) return json({ error: 'Demasiados intentos. Espera unos minutos.' }, 429);
+async function body(req) {
+  if (Number(req.headers.get('content-length') || 0) > MAX_BODY) throw new HttpError(413, 'Demasiado grande');
+  try { const b = await req.json(); return b && typeof b === 'object' ? b : {}; } catch { throw new HttpError(400, 'JSON no válido'); }
+}
+const meOf = (u) => ({ ...publicUser(u), roleLabel: ROLES[u.role].label });
+const clean = (v, n) => (typeof v === 'string' ? v.trim().slice(0, n) : '');
 
-  let body; try { body = await req.json(); } catch { return json({ error: 'JSON no válido' }, 400); }
-  const pw = typeof body.password === 'string' ? body.password.slice(0, 200) : '';
-  if (!pw || !same(pw, process.env.CRM_PASSWORD)) {
-    await auth.setJSON('fails', { n: f.n + 1, since: f.since });
-    await new Promise((r) => setTimeout(r, 700));
-    return json({ error: 'Contraseña incorrecta' }, 401);
+/* ---------- login ---------- */
+async function login(req, ip) {
+  const b = await body(req);
+  const username = clean(b.username, 64).toLowerCase(), password = typeof b.password === 'string' ? b.password.slice(0, 200) : '';
+  const keys = failKeys(ip, username || '-');
+  if (await isBlocked(keys)) throw new HttpError(429, 'Demasiados intentos. Espera unos minutos.');
+
+  let user = null;
+  if (username === 'admin') {
+    if (password && sameStr(password, process.env.CRM_PASSWORD)) user = rootUser();
+  } else {
+    const found = (await readUsers()).list.find((u) => u.username === username);
+    if ((await checkPassword(password, found && found.pw)) && found) user = found;
   }
-  if (f.n) await auth.delete('fails');
-  return json({ token: makeToken() });
+  if (!user) {
+    await recordFail(keys); await sleep(600);
+    throw new HttpError(401, 'Usuario o contraseña incorrectos');
+  }
+  if (user.active === false) throw new HttpError(403, 'Cuenta desactivada. Habla con un administrador.');
+  await clearFail(keys[1]);
+  if (user.id !== ROOT_ID) {
+    await updateUsers((list) => { const u = list.find((x) => x.id === user.id); if (u) u.lastLogin = new Date().toISOString(); }).catch(() => {});
+  }
+  return json({ token: makeToken(user), me: meOf(user) });
 }
 
-async function data(req) {
-  const store = getStore('crm');
-  const cur = await store.getWithMetadata('data', { type: 'json' });
-  const curRev = Number(cur?.metadata?.rev || 0);
-
-  if (req.method === 'GET') {
-    return json(cur?.data ?? { clients: [] }, 200, { 'x-rev': String(curRev) });
+/* ---------- cuenta propia ---------- */
+async function account(req, user) {
+  const b = await body(req);
+  if (user.id === ROOT_ID) throw new HttpError(400, 'La cuenta «admin» se gestiona con la variable CRM_PASSWORD en Netlify.');
+  const name = b.name === undefined ? null : clean(b.name, 60), np = b.newPassword;
+  if (name !== null && !name) throw new HttpError(400, 'El nombre no puede estar vacío.');
+  if (np !== undefined) {
+    validPassword(np, user.username);
+    if (!(await checkPassword(typeof b.currentPassword === 'string' ? b.currentPassword : '', user.pw))) throw new HttpError(403, 'La contraseña actual no es correcta.');
   }
-  if (req.method === 'PUT') {
-    if (Number(req.headers.get('content-length') || 0) > MAX_BODY) return json({ error: 'Demasiado grande' }, 413);
-    // Sin X-Rev no se escribe: evita pisar los datos con una copia vacía si la carga inicial falló.
-    const sent = req.headers.get('x-rev');
-    if (sent === null) return json({ error: 'Falta X-Rev' }, 428);
-    if (Number(sent) !== curRev) return json({ error: 'Los datos cambiaron en otro dispositivo' }, 409, { 'x-rev': String(curRev) });
-    let body; try { body = await req.json(); } catch { return json({ error: 'JSON no válido' }, 400); }
-    if (!body || !Array.isArray(body.clients)) return json({ error: 'Formato inválido' }, 400);
-    if (cur) await store.setJSON('data.bak', cur.data);
-    const rev = curRev + 1;
-    await store.setJSON('data', body, { metadata: { rev } });
-    return json({ ok: true, rev }, 200, { 'x-rev': String(rev) });
-  }
-  return json({ error: 'Método no permitido' }, 405);
+  const pw = np !== undefined ? await hashPassword(np) : null;
+  const updated = await updateUsers((list) => {
+    const u = list.find((x) => x.id === user.id); if (!u) throw new HttpError(404, 'Usuario no encontrado');
+    if (name !== null) u.name = name;
+    if (pw) { u.pw = pw; u.mustChange = false; u.tv = (u.tv || 1) + 1; } // cierra las demás sesiones
+    return { ...u };
+  });
+  return json({ me: meOf(updated), ...(pw ? { token: makeToken(updated) } : {}) });
 }
 
-export default async (req) => {
-  const path = new URL(req.url).pathname;
-  if (path === '/config.js') return configJs();
-  if (!process.env.CRM_PASSWORD) return json({ error: 'Falta la variable CRM_PASSWORD en Netlify.' }, 503);
+/* ---------- gestión de usuarios (users.manage) ---------- */
+async function users(req, user, id) {
+  if (!hasPerm(user, 'users.manage')) throw new HttpError(403, 'No tienes permiso para gestionar usuarios.');
+  if (!id && req.method === 'GET') return json({ users: [publicUser(rootUser()), ...(await readUsers()).list.map(publicUser)] });
 
-  if (path === '/api/login' && req.method === 'POST') return login(req);
-  if (path === '/api/data') {
-    if (!validToken(req)) return json({ error: 'No autorizado' }, 401);
-    return data(req);
+  if (!id && req.method === 'POST') {
+    const b = await body(req);
+    const username = clean(b.username, 32).toLowerCase(), name = clean(b.name, 60), role = b.role;
+    if (!/^[a-z0-9][a-z0-9._-]{2,31}$/.test(username)) throw new HttpError(400, 'Usuario no válido: 3-32 caracteres (letras, números, punto, guion).');
+    if (username === 'admin') throw new HttpError(400, 'El usuario «admin» está reservado.');
+    if (!name) throw new HttpError(400, 'Falta el nombre.');
+    if (!ROLES[role]) throw new HttpError(400, 'Rol no válido.');
+    const temp = tempPassword(), pw = await hashPassword(temp);
+    const created = await updateUsers((list) => {
+      if (list.some((u) => u.username === username)) throw new HttpError(409, 'Ese usuario ya existe.');
+      const u = { id: newId(), username, name, role, active: true, mustChange: true, pw, tv: 1, createdAt: new Date().toISOString(), lastLogin: null };
+      list.push(u); return u;
+    });
+    return json({ user: publicUser(created), tempPassword: temp }, 201);
   }
-  return json({ error: 'Ruta desconocida' }, 400);
+
+  if (id === ROOT_ID) throw new HttpError(400, 'La cuenta «admin» no se puede modificar desde aquí.');
+  if (req.method === 'PATCH') {
+    const b = await body(req);
+    if (id === user.id && (b.role !== undefined || b.active !== undefined || b.resetPassword)) throw new HttpError(400, 'No puedes cambiar tu propio rol, estado o contraseña temporal.');
+    if (b.role !== undefined && !ROLES[b.role]) throw new HttpError(400, 'Rol no válido.');
+    const temp = b.resetPassword ? tempPassword() : null, pw = temp ? await hashPassword(temp) : null;
+    const updated = await updateUsers((list) => {
+      const u = list.find((x) => x.id === id); if (!u) throw new HttpError(404, 'Usuario no encontrado');
+      if (b.name !== undefined) { const n = clean(b.name, 60); if (!n) throw new HttpError(400, 'El nombre no puede estar vacío.'); u.name = n; }
+      let bump = false;
+      if (b.role !== undefined && b.role !== u.role) { u.role = b.role; bump = true; }
+      if (b.active !== undefined && !!b.active !== (u.active !== false)) { u.active = !!b.active; bump = true; }
+      if (pw) { u.pw = pw; u.mustChange = true; bump = true; }
+      if (bump) u.tv = (u.tv || 1) + 1; // las sesiones abiertas dejan de valer
+      return { ...u };
+    });
+    return json({ user: publicUser(updated), ...(temp ? { tempPassword: temp } : {}) });
+  }
+  if (req.method === 'DELETE') {
+    if (id === user.id) throw new HttpError(400, 'No puedes eliminarte a ti mismo.');
+    await updateUsers((list) => { const i = list.findIndex((x) => x.id === id); if (i < 0) throw new HttpError(404, 'Usuario no encontrado'); list.splice(i, 1); });
+    return json({ ok: true, unassigned: await unassignOwner(id) });
+  }
+  throw new HttpError(405, 'Método no permitido');
+}
+
+/* ---------- datos ---------- */
+async function getData(user) {
+  const [doc, { list }] = await Promise.all([readDoc(), readUsers()]);
+  const team = [{ id: ROOT_ID, name: rootUser().name }, ...list.filter((u) => u.active !== false).map((u) => ({ id: u.id, name: u.name }))];
+  return json({
+    me: meOf(user), perms: ROLES[user.role].perms, team,
+    clients: doc.clients.filter((c) => canSee(user, c)), templates: Array.isArray(doc.templates) ? doc.templates : null,
+  });
+}
+async function sync(req, user) {
+  const b = await body(req);
+  const { list } = await readUsers();
+  const valid = new Set([ROOT_ID, ...list.filter((u) => u.active !== false).map((u) => u.id)]);
+  return json(await applySync(user, b, valid));
+}
+
+export default async (req, context) => {
+  try {
+    const path = new URL(req.url).pathname;
+    if (path === '/config.js') return configJs();
+    if (!process.env.CRM_PASSWORD) throw new HttpError(503, 'Falta la variable CRM_PASSWORD en Netlify.');
+    if ((process.env.CRM_SECRET || '').length < 32) throw new HttpError(503, 'Falta la variable CRM_SECRET en Netlify (mínimo 32 caracteres aleatorios).');
+    const ip = (context && context.ip) || req.headers.get('x-nf-client-connection-ip') || 'desconocida';
+
+    if (path === '/api/login' && req.method === 'POST') return await login(req, ip);
+
+    const user = await authenticate(req);
+    if (!user) throw new HttpError(401, 'No autorizado');
+    const [, , route, id] = path.split('/'); // '', 'api', route, id
+    // Con contraseña temporal solo se puede ver la cuenta y cambiar la contraseña.
+    if (user.mustChange && !(route === 'me' || route === 'account')) throw new HttpError(403, 'Debes cambiar tu contraseña temporal.', { code: 'must_change' });
+
+    if (route === 'me' && req.method === 'GET') return json({ me: meOf(user), perms: ROLES[user.role].perms });
+    if (route === 'account' && req.method === 'POST') return await account(req, user);
+    if (route === 'roles' && req.method === 'GET') return json({ roles: ROLES, permissions: PERMISSIONS });
+    if (route === 'users') return await users(req, user, id);
+    if (route === 'data' && req.method === 'GET') return await getData(user);
+    if (route === 'sync' && req.method === 'POST') return await sync(req, user);
+    throw new HttpError(400, 'Ruta desconocida');
+  } catch (e) {
+    if (e instanceof HttpError) return json({ error: e.message, ...e.extra }, e.status);
+    console.error(e);
+    return json({ error: 'Error interno del servidor' }, 500);
+  }
 };
