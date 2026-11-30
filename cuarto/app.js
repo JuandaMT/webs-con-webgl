@@ -21,6 +21,9 @@ const TYPES = {
   desk:       { name: 'Escritorio',  w: 1.2,  d: 0.6,  h: 0.75, col: '#a99274' },
   shelf:      { name: 'Estantería',  w: 0.8,  d: 0.3,  h: 1.8,  col: '#9c8363' },
   rack:       { name: 'Barra + cómoda', w: 2.14, d: 0.5, h: 2.0, col: '#cfc8bb' },
+  wallrack:   { name: 'Perchero de pared + cómoda', w: 1.6, d: 0.4, h: 2.1, col: '#cfc8bb' },
+  shelfcol:   { name: 'Columna de baldas', w: 0.42, d: 0.45, h: 1.9, col: '#c9a46a' },
+  wallshelf:  { name: 'Balda alta',  w: 1.4,  d: 0.3,  h: 0.04, col: '#c9a46a' },
   mirror:     { name: 'Espejo',      w: 0.5,  d: 0.04, h: 1.7, col: '#9fc3e6' },
   rug:        { name: 'Alfombra',    w: 1.5,  d: 0.72, h: 0.02, col: '#b9b3a6' },
   pouf:       { name: 'Pouf',        w: 0.6,  d: 0.6,  h: 0.4,  col: '#8f6f9e' },
@@ -41,9 +44,9 @@ const PRESETS = {
   C: { name: 'C · Ropa en L junto a la entrada', list: [
     ['rug', 1.0, 1.68, 2.3, 2.38], ['bed', 0.92, 0, 2.92, 1.55, 0], ['rack', 1.42, 2.5, 2.92, 3.0, 0],
     ['rack', 2.42, 1.9, 2.92, 2.5, 270, 'Barra'], ['mirror', 0.84, 2.8, 1.34, 2.84, 0]] },
-  D: { name: 'D · Cama girada, cabecero arriba', list: [
-    ['rug', 0.9, 2.0, 2.5, 2.45], ['bed', 1.37, 0, 2.92, 2.0, 270], ['nightstand', 0.97, 0.05, 1.37, 0.45],
-    ['rack', 0.78, 2.5, 2.92, 3.0, 0]] },
+  D: { name: 'D · Cama girada, perchero de pared', list: [
+    ['rug', 0.9, 2.0, 2.5, 2.55], ['bed', 1.37, 0, 2.92, 2.0, 270], ['nightstand', 0.97, 0.05, 1.37, 0.45],
+    ['wallrack', 1.32, 2.6, 2.92, 3.0, 0, 'Perchero + cómoda'], ['mirror', 0.8, 2.96, 1.3, 3.0, 0]] },
   E: { name: 'E · Cama girada, cabecero abajo', list: [
     ['rug', 0.9, 0.55, 2.5, 1.0], ['rack', 0.78, 0, 1.33, 0.45, 180, 'Barra', 2.1],
     ['dresser', 1.33, 0, 2.37, 0.45, 180, 'Cómoda bajo ventana'], ['rack', 2.37, 0, 2.92, 0.45, 180, 'Barra', 2.1],
@@ -51,12 +54,19 @@ const PRESETS = {
   F: { name: 'F · Cama girada y centrada', list: [
     ['rug', 0.9, 2.0, 2.5, 2.45], ['bed', 1.075, 0, 2.625, 2.0, 270], ['nightstand', 0.78, 0.05, 1.075, 0.4],
     ['nightstand', 2.625, 0.05, 2.92, 0.4], ['rack', 1.42, 2.5, 2.92, 3.0, 0], ['mirror', 0.84, 2.8, 1.34, 2.84, 0]] },
+  G: { name: 'G · Cama girada, perchero de tubo y espejo enfrente', list: [
+    ['rug', 0.9, 2.0, 2.5, 2.55], ['bed', 1.37, 0, 2.92, 2.0, 270], ['nightstand', 0.97, 0.05, 1.37, 0.45],
+    ['wallshelf', 0.78, 2.7, 2.3, 3.0, 0, 'Balda larga', 0.04, { z: 2.1 }],
+    ['rack', 0.78, 2.55, 1.35, 3.0, 0, 'Barra', 2.1, { style: 'white', noTop: true }],
+    ['shelfcol', 1.35, 2.55, 1.77, 3.0, 0, 'Baldas', 1.9, { style: 'white' }],
+    ['rack', 1.77, 2.55, 2.3, 3.0, 0, 'Barra', 2.1, { style: 'white', noTop: true }],
+    ['mirror', 2.35, 2.96, 2.9, 3.0, 0]] },
 };
 function makePreset(key) {
   let id = 1;
-  const items = PRESETS[key].list.map(([type, x0, y0, x1, y1, rot = 0, name, h]) => {
+  const items = PRESETS[key].list.map(([type, x0, y0, x1, y1, rot = 0, name, h, opts = {}]) => {
     const sw = rot % 180 !== 0, bw = x1 - x0, bh = y1 - y0, T = TYPES[type];
-    return { id: id++, type, name: name || T.name, cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, w: sw ? bh : bw, d: sw ? bw : bh, h: h || T.h, z: 0, rot };
+    return { id: id++, type, name: name || T.name, cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, w: sw ? bh : bw, d: sw ? bw : bh, h: h || T.h, z: 0, rot, ...opts };
   });
   return {
     v: 3,
@@ -149,7 +159,7 @@ function imageGeom() {
 function analyze() {
   const { W, D, doorW } = S.room;
   const out = { overlaps: new Set(), gaps: [], list: [] };
-  const rects = S.items.filter((i) => i.type !== 'rug').map((it) => ({ it, r: rect(it) }));
+  const rects = S.items.filter((i) => i.type !== 'rug' && !(i.z > 0.5)).map((it) => ({ it, r: rect(it) }));
   const walls = wallRects();
 
   // choques entre muebles / con la pared / puerta
@@ -251,7 +261,7 @@ function analyze() {
     }
   } else if (eye) out.list.push(['ok', 'Proyector apagado: no se comprueba el haz.']);
   // armario abierto, ventana y giro de cabeza
-  const hang = S.items.filter((i) => i.type === 'rack').reduce((t, i) => t + Math.max(0, i.w - 0.1), 0);
+  const hang = S.items.filter((i) => i.type === 'rack' || i.type === 'wallrack').reduce((t, i) => t + Math.max(0, i.w - 0.1), 0);
   if (hang > 0) out.list.push([hang >= 1.8 ? 'ok' : hang >= 1.2 ? 'warn' : 'bad', `Barra para colgar: ${hang.toFixed(1)} m.`]);
   const span = winSpan();
   if (span) {
@@ -435,7 +445,8 @@ function drawItem(it) {
   const lw = 1 / sc2;
   g.fillStyle = T.col; g.strokeStyle = bad ? '#ef4a4a' : 'rgba(20,18,14,.7)'; g.lineWidth = (bad ? 3 : 1.6) * lw;
   if (it.type === 'rug') { g.globalAlpha = 0.6; g.strokeStyle = 'rgba(20,18,14,.18)'; }
-  rr(-w / 2, -d / 2, w, d, 0.03); g.fill(); g.stroke(); g.globalAlpha = 1;
+  if (it.type === 'wallshelf') { g.globalAlpha = 0.3; g.setLineDash([0.06, 0.04]); }
+  rr(-w / 2, -d / 2, w, d, 0.03); g.fill(); g.stroke(); g.globalAlpha = 1; g.setLineDash([]);
   g.lineWidth = lw;
   if (it.type === 'bed') {
     g.fillStyle = '#e9e5dc'; g.strokeStyle = 'rgba(0,0,0,.35)';
@@ -447,10 +458,14 @@ function drawItem(it) {
     const n = Math.max(1, Math.round(w / 0.55));
     for (let k = 1; k < n; k++) { g.moveTo(-w / 2 + (w * k) / n, -d / 2); g.lineTo(-w / 2 + (w * k) / n, -d / 2 + 0.07); }
     g.stroke(); g.fillStyle = 'rgba(0,0,0,.4)'; g.fillRect(-w / 2, -d / 2, w, 0.025);
-  } else if (it.type === 'rack') {
-    g.strokeStyle = '#15171a'; g.lineWidth = 2.6 * lw; g.beginPath(); g.moveTo(-w / 2 + 0.04, 0); g.lineTo(w / 2 - 0.04, 0); g.stroke();
+  } else if (it.type === 'shelfcol') {
+    g.strokeStyle = 'rgba(0,0,0,.45)'; g.beginPath(); [0.25, 0.5, 0.75].forEach((f) => { g.moveTo(-w / 2 + 0.03, -d / 2 + d * f); g.lineTo(w / 2 - 0.03, -d / 2 + d * f); }); g.stroke();
+    g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(-w / 2, -d / 2, w, 0.025);
+  } else if (it.type === 'rack' || it.type === 'wallrack') {
+    const ry = it.type === 'wallrack' ? d / 2 - 0.09 : 0;
+    g.strokeStyle = '#15171a'; g.lineWidth = 2.6 * lw; g.beginPath(); g.moveTo(-w / 2 + 0.04, ry); g.lineTo(w / 2 - 0.04, ry); g.stroke();
     g.lineWidth = lw; g.strokeStyle = 'rgba(0,0,0,.5)'; g.beginPath();
-    for (let x = -w / 2 + 0.08; x < w / 2 - 0.06; x += 0.07) { g.moveTo(x, -0.13); g.lineTo(x + 0.03, 0.13); }
+    for (let x = -w / 2 + 0.08; x < w / 2 - 0.06; x += 0.07) { g.moveTo(x, ry - 0.13); g.lineTo(x + 0.03, ry + 0.13); }
     g.stroke(); g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(-w / 2, -d / 2, w, 0.025);
   } else if (it.type === 'nightstand' || it.type === 'dresser') {
     g.fillStyle = 'rgba(0,0,0,.4)'; g.fillRect(-w / 2, -d / 2, w, 0.025);
@@ -483,7 +498,7 @@ function hit(p) {
   if (Math.abs(p.x - P.x) < 0.17 && Math.abs(p.y - P.y) < 0.13) return { k: 'proj' };
   if (p.x > -0.25 && p.x < 0.15 && Math.abs(p.y - sc.yc) < sc.width / 2 + 0.05) return { k: 'screen' };
   for (const rugPass of [false, true]) for (let i = S.items.length - 1; i >= 0; i--) {
-    if ((S.items[i].type === 'rug') !== rugPass) continue;
+    if ((S.items[i].type === 'rug' || S.items[i].type === 'wallshelf') !== rugPass) continue;
     const r = rect(S.items[i]);
     if (p.x >= r.x0 && p.x <= r.x1 && p.y >= r.y0 && p.y <= r.y1) return { k: 'item', it: S.items[i] };
   }
@@ -784,17 +799,63 @@ function furniture3D(it) {
     for (let k = 0; k < n; k++) gp.add(box(0.015, 0.28, 0.02, M('#444'), -w / 2 + (w * (k + 0.5)) / n + (k % 2 ? -0.06 : 0.06), h * 0.5, -d / 2 - 0.012, false));
   } else if (it.type === 'rack') {
     const bh = 0.8, dark = M('#34373d'), blk = M('#15171a', { roughness: 0.5, metalness: 0.3 }), wd = M('#c9a46a');
-    gp.add(box(w, bh, d, dark, 0, bh / 2, 0));
+    gp.add(box(w, bh, d, it.style === 'white' ? M('#f1efe9') : dark, 0, bh / 2, 0));
     const nd = Math.max(1, Math.round(w / 0.5));
     for (let k = 0; k <= nd; k++) gp.add(box(0.008, bh - 0.06, 0.004, blk, -w / 2 + (w * k) / nd, bh / 2, -d / 2 - 0.001, false));
     for (let k = 0; k < nd; k++) gp.add(box(0.14, 0.014, 0.02, M('#9b9ea5', { metalness: 0.5 }), -w / 2 + (w * (k + 0.5)) / nd, bh * 0.82, -d / 2 - 0.011, false));
     [-1, 1].forEach((sg) => { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, h - bh, 12), blk); p.position.set(sg * (w / 2 - 0.03), (bh + h) / 2, 0); p.castShadow = true; gp.add(p); });
-    gp.add(box(w, 0.03, d, wd, 0, h, 0));
+    if (!it.noTop) gp.add(box(w, 0.03, d, wd, 0, h, 0));
     const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, w - 0.06, 12), blk); rail.rotation.z = Math.PI / 2; rail.position.set(0, 1.68, 0); rail.castShadow = true; gp.add(rail);
     gp.add(box(w - 0.04, 0.012, 0.02, new THREE.MeshBasicMaterial({ color: '#ffd9a0' }), 0, h - 0.03, -d / 2 + 0.06, false));
     const pal = ['#2b2e35', '#e8e6e0', '#4a5a72', '#bfc3c8', '#1e1f24', '#7a6a58', '#d9d3c7', '#35433a'].map((c) => M(c));
     const cnt = Math.floor((w - 0.12) / 0.065);
     for (let k = 0; k < cnt; k++) gp.add(box(0.035, 0.76, d * 0.8, pal[(k * 5 + it.id) % pal.length], -w / 2 + 0.07 + k * 0.065, 1.68 - 0.4, 0));
+  } else if (it.type === 'wallrack') {
+    const bh = 0.8, wood = M('#8a6a47'), blk = M('#15171a', { roughness: 0.5, metalness: 0.3 }), wd = M('#c9a46a');
+    const led = new THREE.MeshBasicMaterial({ color: '#ffd9a0' });
+    gp.add(box(w, bh, d, wood, 0, bh / 2, 0));
+    gp.add(box(w + 0.02, 0.025, d + 0.02, M('#a17d56'), 0, bh + 0.0125, 0));
+    const nd = Math.max(1, Math.round(w / 0.8));
+    for (let k = 0; k <= nd; k++) gp.add(box(0.008, bh - 0.08, 0.004, blk, -w / 2 + (w * k) / nd, bh / 2, -d / 2 - 0.001, false));
+    for (let k = 0; k < nd; k++) gp.add(box(0.16, 0.014, 0.02, M('#222'), -w / 2 + (w * (k + 0.5)) / nd, bh * 0.86, -d / 2 - 0.011, false));
+    gp.add(box(w - 0.04, 0.01, 0.015, led, 0, 0.03, -d / 2 + 0.02, false));          // luz bajo la cómoda
+    // balda alta con luz
+    const sd = Math.min(d - 0.05, 0.26), sz = d / 2 - sd / 2;
+    gp.add(box(w, 0.035, sd, wd, 0, h, sz));
+    gp.add(box(w - 0.06, 0.01, 0.015, led, 0, h - 0.03, sz - sd / 2 + 0.03, false));
+    // barras sujetas a la pared
+    const rz = d / 2 - 0.13, half = (w - 0.1) / 2;
+    [-1, 1].forEach((sg) => {
+      const rl = (half - 0.03);
+      const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.013, rl, 12), blk); rod.rotation.z = Math.PI / 2; rod.position.set(sg * (0.03 + rl / 2 + 0.01), 1.7, rz); rod.castShadow = true; gp.add(rod);
+      [sg * 0.04, sg * (0.04 + rl)].forEach((bx) => { const a = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, 0.13, 10), blk); a.rotation.x = Math.PI / 2; a.position.set(bx, 1.7, d / 2 - 0.065); gp.add(a); });
+      const pal = ['#d9a441', '#c9c5b8', '#4c5a48', '#e8e4da', '#8a8f7a', '#2f343b', '#b9b4a3'];
+      const n = Math.floor(rl / 0.1);
+      for (let k = 0; k < n; k++) gp.add(box(0.36, 0.7 + (k % 3) * 0.05, 0.03, M(pal[(k + (sg > 0 ? 3 : 0)) % pal.length]), sg * (0.1 + 0.05 + k * 0.1) - sg * 0.03, 1.66 - 0.36 - (k % 3) * 0.02, rz - 0.01 - (k % 2) * 0.012));
+    });
+    // detalles en la balda
+    const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.035, 0.08, 14), M('#a9a9a4')); pot.position.set(-w / 2 + 0.2, h + 0.06, sz); gp.add(pot);
+    const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.09, 12, 10), M('#3f7d4a')); leaf.position.set(-w / 2 + 0.2, h + 0.16, sz); leaf.scale.y = 0.8; gp.add(leaf);
+    [0, 1, 2].forEach((k) => gp.add(box(0.045, 0.1 + k * 0.02, 0.045, M(['#1b1d22', '#6b5a3d', '#2b3340'][k]), w / 2 - 0.5 + k * 0.07, h + 0.07 + k * 0.01, sz)));
+    gp.add(box(0.2, 0.12, 0.16, M('#b3a58e'), w / 2 - 0.15, h + 0.08, sz));
+  } else if (it.type === 'shelfcol') {
+    const white = it.style === 'white', bh = 0.8, blk = M('#15171a', { roughness: 0.5, metalness: 0.3 }), wd = M('#c9a46a');
+    gp.add(box(w, bh, d, M(white ? '#f1efe9' : '#34373d'), 0, bh / 2, 0));
+    [-1, 1].forEach((sg) => { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, h - bh, 12), blk); p.position.set(sg * (w / 2 - 0.025), (bh + h) / 2, 0); p.castShadow = true; gp.add(p); });
+    const ys = [0.95, 1.25, 1.55, 1.85].filter((y) => y <= h + 0.001);
+    const pal = ['#e8e4da', '#2b2e35', '#d7a640', '#7e8aa0', '#b05a4a'];
+    ys.forEach((y, ix) => {
+      gp.add(box(w, 0.025, d, wd, 0, y, 0));
+      for (let k = 0; k < 2; k++) for (let j = 0; j < 3; j++) gp.add(box(0.15, 0.05, 0.22, M(pal[(ix + k + j) % pal.length]), -0.1 + k * 0.17, y + 0.0125 + 0.025 + j * 0.052, 0));
+    });
+  } else if (it.type === 'wallshelf') {
+    const sd = d, led = new THREE.MeshBasicMaterial({ color: '#ffd9a0' });
+    gp.add(box(w, 0.035, sd, M('#c9a46a'), 0, 0.0175, 0));
+    gp.add(box(w - 0.06, 0.01, 0.015, led, 0, -0.01, -sd / 2 + 0.03, false));
+    const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.035, 0.08, 14), M('#a9a9a4')); pot.position.set(-w / 2 + 0.15, 0.075, 0); gp.add(pot);
+    const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.09, 12, 10), M('#3f7d4a')); leaf.position.set(-w / 2 + 0.15, 0.175, 0); leaf.scale.y = 0.8; gp.add(leaf);
+    gp.add(box(0.2, 0.12, 0.16, M('#b3a58e'), 0.1, 0.095, 0));
+    [0, 1, 2].forEach((k) => gp.add(box(0.045, 0.1 + k * 0.02, 0.045, M(['#1b1d22', '#6b5a3d', '#2b3340'][k]), w / 2 - 0.4 + k * 0.07, 0.085 + k * 0.01, 0)));
   } else if (it.type === 'mirror') {
     gp.add(box(w, h - 0.05, 0.03, M('#16181b'), 0, 0.05 + (h - 0.05) / 2, 0));
     gp.add(box(w - 0.06, h - 0.11, 0.012, new THREE.MeshStandardMaterial({ color: '#cfe0ee', roughness: 0.1, metalness: 0.5, emissive: '#6f8aa3', emissiveIntensity: 0.35 }), 0, 0.05 + (h - 0.05) / 2, -0.012, false));
@@ -947,4 +1008,4 @@ snapshot();
 setMode(window.innerWidth >= 1000 ? 'split' : 'plan');
 refresh(true);
 loop();
-window.__cuarto = { get S() { return S; }, setMode, refresh, get A() { return A; } };
+window.__cuarto = { orbit, redraw: () => { needs3D = true; }, get S() { return S; }, setMode, refresh, get A() { return A; } };
