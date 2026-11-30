@@ -14,8 +14,10 @@ Abrir http://localhost:5177
 - Proyector: calcula el tamaño de imagen con la relación de proyección, si cabe en la pantalla, si algo interrumpe el haz y el ángulo de visión desde la cama (ideal 30–45°).
 - Propuestas A (croquis actual) y B (con mesilla y pantalla centrada). El diseño se guarda en el navegador (localStorage).
 
-## Medidas del croquis (a confirmar)
-Habitación estimada 300 × 300 cm; cama 200 × 155 con cabecero en la pared derecha; armario 214 × 60 junto a la entrada; hueco de puerta ≈ 75 cm; techo 250 cm (suposición).
+## Medidas del croquis
+Escritas en el croquis: 214 cm (tramo de pared de arriba y armario), cama 200 × 155 cm, armario 214 × 60 cm, 3 m de fondo.
+Deducidas del dibujo: ancho total 292 cm (hueco de puerta 68 + muro 10 + 214); pilar de 33 × 10 cm en la pared de arriba; pasillo que sigue hacia arriba; puerta del baño de 70 cm en la pared de la pantalla (y 157–227 cm); pantalla de 216 cm (y 43–259 cm).
+Suposiciones: techo 250 cm, posición y altura del proyector.
 
 ## Estructura
 `index.html`, `style.css`, `app.js` (estado, plano Canvas 2D, escena three.js). `vendor/three` es three r160.

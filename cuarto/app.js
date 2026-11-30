@@ -10,7 +10,7 @@ import * as THREE from './vendor/three/build/three.module.js';
 const $ = (s) => document.querySelector(s);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const cm = (m) => Math.round(m * 100);
-const STORE = 'cuarto-v1';
+const STORE = 'cuarto-v2';
 
 /* ---------- catálogo de muebles (medidas sin girar) ---------- */
 const TYPES = {
@@ -26,23 +26,23 @@ const TYPES = {
 /* ---------- estado ---------- */
 function presetA() {
   return {
-    v: 1,
-    room: { W: 3.0, D: 3.0, H: 2.5, doorW: 0.75 },
+    v: 2,
+    room: { W: 2.92, D: 3.0, H: 2.5, doorW: 0.68 },
     items: [
-      { id: 1, type: 'bed', name: 'Cama', cx: 2.0, cy: 0.775, w: 2.0, d: 1.55, h: 0.55, z: 0, rot: 0 },
-      { id: 2, type: 'wardrobe', name: 'Armario', cx: 1.93, cy: 2.7, w: 2.14, d: 0.6, h: 2.3, z: 0, rot: 0 },
+      { id: 1, type: 'bed', name: 'Cama', cx: 1.92, cy: 0.775, w: 2.0, d: 1.55, h: 0.55, z: 0, rot: 0 },
+      { id: 2, type: 'wardrobe', name: 'Armario', cx: 1.85, cy: 2.7, w: 2.14, d: 0.6, h: 2.3, z: 0, rot: 0 },
     ],
-    screen: { yc: 1.52, width: 2.15, top: 2.1 },
-    proj: { x: 2.9, y: 1.52, z: 2.15, ratio: 1.4, on: true },
+    screen: { yc: 1.51, width: 2.16, top: 2.1 },
+    proj: { x: 2.8, y: 1.51, z: 2.15, ratio: 1.3, on: true },
     nextId: 3,
   };
 }
 function presetB() {
   const s = presetA();
-  s.items[0].cx = 1.6;
-  s.items.push({ id: 3, type: 'nightstand', name: 'Mesilla', cx: 2.8, cy: 0.2, w: 0.4, d: 0.4, h: 0.45, z: 0, rot: 0 });
-  s.screen = { yc: 0.8, width: 1.5, top: 2.0 };
-  s.proj = { x: 2.1, y: 0.8, z: 2.15, ratio: 1.4, on: true };
+  s.items[0].cx = 1.52; s.items[0].cy = 0.875; // 10 cm separada de la pared para librar el pilar
+  s.items.push({ id: 3, type: 'nightstand', name: 'Mesilla', cx: 2.72, cy: 0.3, w: 0.4, d: 0.4, h: 0.45, z: 0, rot: 0 });
+  s.screen = { yc: 0.9, width: 1.5, top: 2.0 };
+  s.proj = { x: 2.1, y: 0.9, z: 2.15, ratio: 1.4, on: true };
   s.nextId = 4;
   return s;
 }
@@ -55,7 +55,7 @@ const history = [];
 function load() {
   try {
     const j = JSON.parse(localStorage.getItem(STORE));
-    if (j && j.v === 1 && j.items && j.room) return j;
+    if (j && j.v === 2 && j.items && j.room) return j;
   } catch (e) { /* sin almacenamiento */ }
   return null;
 }
@@ -87,6 +87,10 @@ function toWorld(it, lx, ly) {
   return { x: it.cx + lx * c - ly * s, y: it.cy + lx * s + ly * c };
 }
 const stubRect = () => ({ x0: S.room.doorW, x1: S.room.doorW + 0.1, y0: S.room.D - 0.7, y1: S.room.D });
+// pilar que sobresale 10 cm en la pared de arriba (croquis), alineado con el muro de la puerta
+const pilarRect = () => ({ x0: S.room.doorW + 0.1 - 0.33, x1: S.room.doorW + 0.1, y0: 0, y1: 0.1 });
+const BATH_DOOR = { y0: 1.57, y1: 2.27 };   // puerta del baño en la pared de la pantalla
+const HALL = 0.8;                            // pasillo que sigue hacia arriba
 function wallRects() {
   const { W, D } = S.room, B = 1.5;
   return [
@@ -95,6 +99,7 @@ function wallRects() {
     { x0: -B, x1: 0, y0: -B, y1: D + B, wall: 'baño' },
     { x0: W, x1: W + B, y0: -B, y1: D + B, wall: 'derecha' },
     { ...stubRect(), wall: 'puerta' },
+    { ...pilarRect(), wall: 'pilar' },
   ];
 }
 const overlap1 = (a0, a1, b0, b1) => Math.min(a1, b1) - Math.max(a0, b0);
@@ -128,11 +133,13 @@ function analyze() {
         out.list.push(['bad', `${it.name} y ${rects[j].it.name} se pisan.`]);
       }
     }
-    const s = stubRect();
+    const s = stubRect(), pl = pilarRect();
     const outside = r.x0 < -0.005 || r.y0 < -0.005 || r.x1 > W + 0.005 || r.y1 > D + 0.005;
     if (outside) { out.overlaps.add(it.id); out.list.push(['bad', `${it.name} se sale de la habitación.`]); }
     else if (overlap1(r.x0, r.x1, s.x0, s.x1) > 0.005 && overlap1(r.y0, r.y1, s.y0, s.y1) > 0.005) {
       out.overlaps.add(it.id); out.list.push(['bad', `${it.name} choca con el muro de la puerta.`]);
+    } else if (overlap1(r.x0, r.x1, pl.x0, pl.x1) > 0.005 && overlap1(r.y0, r.y1, pl.y0, pl.y1) > 0.005) {
+      out.overlaps.add(it.id); out.list.push(['bad', `${it.name} choca con el pilar.`]);
     }
     if (overlap1(r.x0, r.x1, 0, doorW) > 0.005 && overlap1(r.y0, r.y1, D - 0.8, D) > 0.005) {
       out.overlaps.add(it.id); out.list.push(['bad', `${it.name} tapa la entrada.`]);
@@ -142,7 +149,7 @@ function analyze() {
   // huecos libres (cotas) entre pares de muebles y con paredes
   const boxes = rects.map((o) => ({ ...o.r, name: o.it.name, item: true }));
   const all = boxes.concat(walls.map((w) => ({ ...w, name: 'pared ' + w.wall, item: false })));
-  const blockers = boxes.concat([{ ...stubRect(), name: 'puerta' }]);
+  const blockers = boxes.concat([{ ...stubRect(), name: 'puerta' }, { ...pilarRect(), name: 'pilar' }]);
   const seen = new Set();
   boxes.forEach((a, i) => {
     all.forEach((b, j) => {
@@ -191,6 +198,7 @@ function analyze() {
   const { proj: P, screen: sc } = S;
   const eye = eyePoint();
   const imgL = P.y - iw / 2, imgR = P.y + iw / 2, scL = sc.yc - sc.width / 2, scR = sc.yc + sc.width / 2;
+  if (overlap1(scL, scR, BATH_DOOR.y0, BATH_DOOR.y1) > 0.01) out.list.push(['warn', 'La pantalla tapa la puerta del baño: tendrá que ser enrollable (cortina) para poder entrar.']);
   if (scL < -0.001 || scR > D + 0.001) out.list.push(['bad', 'La pantalla se sale de la pared.']);
   if (P.on) {
     const spill = Math.max(scL - imgL, imgR - scR, 0);
@@ -248,10 +256,10 @@ function resizePlan() {
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
   planC._w = r.width; planC._h = r.height;
   const { W, D } = S.room;
-  const tw = W + 0.9 + 0.5, th = D + 0.55 + 0.75;
+  const tw = W + 0.9 + 0.5, th = D + 0.55 + HALL + 0.75;
   sc2 = Math.min((r.width - 16) / tw, (r.height - 30) / th);
   ox = (r.width - tw * sc2) / 2 + 0.9 * sc2;
-  oy = (r.height - th * sc2) / 2 + 0.55 * sc2 - 10;
+  oy = (r.height - th * sc2) / 2 + (0.55 + HALL) * sc2 - 10;
   drawPlan();
 }
 function rr(x, y, w, h, r) { g.beginPath(); if (g.roundRect) g.roundRect(x, y, w, h, r); else g.rect(x, y, w, h); }
@@ -268,10 +276,18 @@ function drawPlan() {
   g.clearRect(0, 0, w, h);
 
   // baño (zona izquierda)
-  g.fillStyle = '#1b1e24'; g.fillRect(X(-0.8), Y(-0.1), 0.8 * sc2, (D + 0.2) * sc2);
-  g.save(); g.translate(X(-0.4), Y(D / 2)); g.rotate(-Math.PI / 2);
+  g.fillStyle = '#1b1e24'; g.fillRect(X(-0.8), Y(0.39), 0.8 * sc2, (D + 0.1 - 0.39) * sc2);
+  g.save(); g.translate(X(-0.4), Y((D + 0.39) / 2)); g.rotate(-Math.PI / 2);
   g.fillStyle = '#4a5160'; g.font = `700 ${Math.max(12, sc2 * 0.16)}px system-ui`; g.textAlign = 'center'; g.textBaseline = 'middle';
   g.fillText('BAÑO', 0, 0); g.restore();
+
+  // pasillo que sigue hacia arriba (croquis)
+  const pl = pilarRect();
+  const hg = g.createLinearGradient(0, Y(-HALL), 0, Y(0));
+  hg.addColorStop(0, 'rgba(215,200,170,0)'); hg.addColorStop(1, 'rgba(215,200,170,.9)');
+  g.fillStyle = hg; g.fillRect(X(0), Y(-HALL), (pl.x0) * sc2, HALL * sc2);
+  g.fillStyle = '#9aa1ad'; g.font = '600 11px system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText('pasillo ↑', X(pl.x0 / 2), Y(-HALL * 0.45));
 
   // suelo + cuadrícula 50 cm
   g.fillStyle = '#d7c8aa'; g.fillRect(X(0), Y(0), W * sc2, D * sc2);
@@ -290,16 +306,23 @@ function drawPlan() {
   // paredes
   g.fillStyle = '#3d434e';
   const t = 0.1;
-  g.fillRect(X(-t), Y(-t), (W + 2 * t) * sc2, t * sc2);              // arriba
+  g.fillRect(X(pl.x0), Y(-t), (W + t - pl.x0) * sc2, t * sc2);        // arriba (desde el pilar)
+  g.fillRect(X(pl.x0), Y(-HALL), t * sc2, (HALL) * sc2);              // pared del pasillo
+  g.fillRect(X(pl.x0), Y(0), (pl.x1 - pl.x0) * sc2, pl.y1 * sc2);     // pilar
   g.fillRect(X(W), Y(-t), t * sc2, (D + 2 * t) * sc2);               // derecha
-  g.fillRect(X(-t), Y(-t), t * sc2, (D + 2 * t) * sc2);              // baño
+  g.fillRect(X(-t), Y(-HALL), t * sc2, (D + t + HALL) * sc2);            // pared del baño / pasillo
   g.fillRect(X(doorW + 0.1), Y(D), (W - doorW - 0.1 + t) * sc2, t * sc2); // abajo
   const s = stubRect(); g.fillRect(X(s.x0), Y(s.y0), 0.1 * sc2, (s.y1 - s.y0 + t) * sc2);
   g.fillStyle = '#9aa1ad'; g.font = '600 11px system-ui'; g.textAlign = 'center'; g.textBaseline = 'top';
   g.fillText('▲ entrada', X(doorW / 2), Y(D) + 0.12 * sc2);
 
+  // puerta del baño (en la pared de la pantalla)
+  g.fillStyle = '#b79b72'; g.fillRect(X(-t), Y(BATH_DOOR.y0), t * sc2, (BATH_DOOR.y1 - BATH_DOOR.y0) * sc2);
+  g.strokeStyle = 'rgba(183,155,114,.6)'; g.lineWidth = 1; g.setLineDash([3, 3]);
+  g.beginPath(); g.moveTo(X(-t), Y(BATH_DOOR.y0)); g.arc(X(-t), Y(BATH_DOOR.y0), (BATH_DOOR.y1 - BATH_DOOR.y0) * sc2, Math.PI / 2, 0, true); g.stroke(); g.setLineDash([]);
+  g.save(); g.translate(X(-0.28), Y((BATH_DOOR.y0 + BATH_DOOR.y1) / 2)); g.rotate(-Math.PI / 2); tag('puerta baño', 0, 0, '#d9c29a'); g.restore();
+
   // muebles
-  const bedAtDraw = [];
   S.items.forEach((it) => drawItem(it));
 
   // pantalla, haz, ojos
@@ -344,8 +367,8 @@ function drawPlan() {
 
   // cotas generales
   g.strokeStyle = '#9aa1ad'; g.lineWidth = 1;
-  g.beginPath(); g.moveTo(X(0), Y(-0.3)); g.lineTo(X(W), Y(-0.3)); g.moveTo(X(0), Y(-0.34)); g.lineTo(X(0), Y(-0.26)); g.moveTo(X(W), Y(-0.34)); g.lineTo(X(W), Y(-0.26)); g.stroke();
-  tag(`${cm(W)} cm`, X(W / 2), Y(-0.3), '#c9ced6');
+  const x0 = pl.x1; g.beginPath(); g.moveTo(X(x0), Y(-0.3)); g.lineTo(X(W), Y(-0.3)); g.moveTo(X(x0), Y(-0.34)); g.lineTo(X(x0), Y(-0.26)); g.moveTo(X(W), Y(-0.34)); g.lineTo(X(W), Y(-0.26)); g.stroke();
+  tag(`${cm(W - x0)} cm`, X((x0 + W) / 2), Y(-0.3), '#c9ced6');
   g.beginPath(); g.moveTo(X(W + 0.3), Y(0)); g.lineTo(X(W + 0.3), Y(D)); g.moveTo(X(W + 0.26), Y(0)); g.lineTo(X(W + 0.34), Y(0)); g.moveTo(X(W + 0.26), Y(D)); g.lineTo(X(W + 0.34), Y(D)); g.stroke();
   tag(`${cm(D)}`, X(W + 0.3), Y(D / 2), '#c9ced6');
 }
@@ -634,9 +657,19 @@ function build3D() {
   const bath = new THREE.Mesh(new THREE.PlaneGeometry(2.4, D + 0.2), new THREE.MeshStandardMaterial({ color: '#3a4350', roughness: 0.8 }));
   bath.rotation.x = -Math.PI / 2; bath.position.set(-t - 1.2, -0.002, D / 2); wallsG.add(bath);
   const mk = (name, ...meshes) => { const gp = new THREE.Group(); meshes.forEach((m) => gp.add(m)); gp.userData.wall = name; wallsG.add(gp); wallParts[name] = gp; return gp; };
-  mk('top', box(W + 2 * t, H, t, wm, W / 2, H / 2, -t / 2, false));
+  const pl = pilarRect(), tw = W + t - pl.x0;
+  // pasillo que sigue hacia arriba
+  const hall = new THREE.Mesh(new THREE.PlaneGeometry(pl.x0, HALL), new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.7 }));
+  hall.rotation.x = -Math.PI / 2; hall.position.set(pl.x0 / 2, 0, -HALL / 2); hall.receiveShadow = true; wallsG.add(hall);
+  mk('top',
+    box(tw, H, t, wm, pl.x0 + tw / 2, H / 2, -t / 2, false),
+    box(t, H, HALL, wm, pl.x0 + t / 2, H / 2, -HALL / 2, false),
+    box(pl.x1 - pl.x0, H, pl.y1, wm, (pl.x0 + pl.x1) / 2, H / 2, pl.y1 / 2, false));
   mk('right', box(t, H, D + 2 * t, wm, W + t / 2, H / 2, D / 2, false));
-  mk('left', box(t, H, D + 2 * t, bm, -t / 2, H / 2, D / 2, false));
+  const bd = new THREE.Mesh(new THREE.BoxGeometry(0.03, 2.03, BATH_DOOR.y1 - BATH_DOOR.y0), M('#b79b72'));
+  bd.position.set(0.015, 1.015, (BATH_DOOR.y0 + BATH_DOOR.y1) / 2); bd.receiveShadow = true;
+  const bh = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.02, 0.12), M('#555')); bh.position.set(0.04, 1.0, BATH_DOOR.y1 - 0.1);
+  mk('left', box(t, H, D + t + HALL, bm, -t / 2, H / 2, (D - HALL) / 2 - t / 2 + t / 2, false), bd, bh);
   const bw = W - doorW - t;
   mk('bottom',
     box(bw + t, H, t, wm, doorW + t + (bw - t) / 2 + t / 2, H / 2, D + t / 2, false),
