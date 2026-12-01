@@ -88,11 +88,11 @@ const PRESETS = {
   K: { name: 'K · Cómoda junto a la cama, espejo encima', proj: { z: 2.05, shelf: true }, list: [
     ['rug', 1.05, 1.66, 2.3, 2.38], ['bed', 0.92, 0, 2.92, 1.55, 0],
     ['longhang', 0.78, 2.5, 1.7, 3.0, 0], ['rack', 1.7, 2.5, 2.47, 3.0, 0, 'Barra + cómoda', 2.0],
-    ['drawers', 2.47, 2.05, 2.92, 3.0, 270, 'Cómoda 4 cajones'],
+    ['drawers', 2.47, 1.55, 2.92, 3.0, 270, 'Cómoda 4 cajones (mesilla)', 0.8, { asNight: true }],
     ['wallshelf', 0.78, 2.75, 2.47, 3.0, 0, 'Balda alta', 0.04, { z: 2.05 }],
     ['wallshelf', 2.67, 0.1, 2.92, 2.9, 270, 'Balda del cabecero', 0.04, { z: 1.95 }],
-    ['floatnight', 2.62, 1.6, 2.92, 2.0, 270, 'Mesita flotante', 0.2, { z: 0.45 }], ['bin', 2.64, 1.67, 2.9, 1.93, 0],
-    ['roundmirror', 2.89, 2.0, 2.92, 3.0, 270, 'Espejo Ø 100', 1.0, { z: 0.87 }]] },
+    ['bin', 2.19, 1.62, 2.46, 1.89, 0],
+    ['roundmirror', 2.89, 1.775, 2.92, 2.775, 270, 'Espejo Ø 100', 1.0, { z: 0.87 }]] },
 };
 function makePreset(key) {
   let id = 1;
@@ -884,6 +884,11 @@ function furniture3D(it) {
     const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.04, 0.07, 16), M('#d8d2c4')); bowl.position.set(-w / 2 + 0.22, h + 0.06, 0); gp.add(bowl);
     gp.add(box(0.26, 0.02, 0.18, M('#8a8f96', { metalness: 0.4 }), 0, h + 0.035, 0.03));
     const jar = new THREE.Mesh(new THREE.SphereGeometry(0.055, 14, 12), M('#2f3d34')); jar.position.set(w / 2 - 0.15, h + 0.07, 0); gp.add(jar);
+    if (it.asNight) {   // hace de mesilla: móvil cargando y vela junto a la cama
+      jar.visible = false;
+      gp.add(box(0.15, 0.01, 0.07, M('#15171a'), w / 2 - 0.22, h + 0.03, 0.04));
+      const cd = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.07, 18), M('#f1efe9')); cd.position.set(w / 2 - 0.4, h + 0.035, 0.04); gp.add(cd);
+    }
   } else if (it.type === 'longhang') {
     const blk = M('#15171a', { roughness: 0.5, metalness: 0.3 }), wdm = M('#c9a46a');
     const rz = d / 2 - 0.2;
