@@ -85,6 +85,14 @@ const PRESETS = {
     ['wallshelf', 2.67, 0.1, 2.92, 2.0, 270, 'Balda del cabecero', 0.04, { z: 1.95 }],
     ['floatnight', 2.62, 1.6, 2.92, 2.0, 270, 'Mesita flotante', 0.2, { z: 0.45 }], ['bin', 2.64, 1.67, 2.9, 1.93, 0],
     ['roundmirror', 0.89, 2.97, 1.89, 3.0, 0, 'Espejo Ø 100', 1.0, { z: 0.87 }]] },
+  K: { name: 'K · Cómoda junto a la cama, espejo encima', proj: { z: 2.05, shelf: true }, list: [
+    ['rug', 1.05, 1.66, 2.3, 2.38], ['bed', 0.92, 0, 2.92, 1.55, 0],
+    ['longhang', 0.78, 2.5, 1.7, 3.0, 0], ['rack', 1.7, 2.5, 2.47, 3.0, 0, 'Barra + cómoda', 2.0],
+    ['drawers', 2.47, 2.05, 2.92, 3.0, 270, 'Cómoda 4 cajones'],
+    ['wallshelf', 0.78, 2.75, 2.47, 3.0, 0, 'Balda alta', 0.04, { z: 2.05 }],
+    ['wallshelf', 2.67, 0.1, 2.92, 2.9, 270, 'Balda del cabecero', 0.04, { z: 1.95 }],
+    ['floatnight', 2.62, 1.6, 2.92, 2.0, 270, 'Mesita flotante', 0.2, { z: 0.45 }], ['bin', 2.64, 1.67, 2.9, 1.93, 0],
+    ['roundmirror', 2.89, 2.0, 2.92, 3.0, 270, 'Espejo Ø 100', 1.0, { z: 0.87 }]] },
 };
 function makePreset(key) {
   let id = 1;
