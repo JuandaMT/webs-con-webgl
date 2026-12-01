@@ -78,6 +78,13 @@ const PRESETS = {
     ['wallshelf', 2.67, 0.1, 2.92, 2.9, 270, 'Balda del cabecero', 0.04, { z: 1.95 }],
     ['floatnight', 2.62, 1.6, 2.92, 2.0, 270, 'Mesita flotante', 0.2, { z: 0.45 }], ['bin', 2.64, 1.67, 2.9, 1.93, 0],
     ['roundmirror', 0.89, 2.97, 1.89, 3.0, 0, 'Espejo Ø 100', 1.0, { z: 0.87 }]] },
+  J: { name: 'J · Ropa en L con tus piezas', proj: { z: 2.05, shelf: true }, list: [
+    ['rug', 1.05, 1.66, 2.3, 2.38], ['bed', 0.92, 0, 2.92, 1.55, 0], ['drawers', 0.78, 2.55, 2.0, 3.0, 0],
+    ['longhang', 2.0, 2.5, 2.92, 3.0, 0], ['rack', 2.42, 2.02, 2.92, 2.5, 270, 'Barra rincón', 2.0],
+    ['wallshelf', 0.78, 2.75, 2.92, 3.0, 0, 'Balda alta', 0.04, { z: 2.05 }],
+    ['wallshelf', 2.67, 0.1, 2.92, 2.0, 270, 'Balda del cabecero', 0.04, { z: 1.95 }],
+    ['floatnight', 2.62, 1.6, 2.92, 2.0, 270, 'Mesita flotante', 0.2, { z: 0.45 }], ['bin', 2.64, 1.67, 2.9, 1.93, 0],
+    ['roundmirror', 0.89, 2.97, 1.89, 3.0, 0, 'Espejo Ø 100', 1.0, { z: 0.87 }]] },
 };
 function makePreset(key) {
   let id = 1;
