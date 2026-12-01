@@ -91,7 +91,7 @@ const PRESETS = {
     ['drawers', 2.47, 1.55, 2.92, 3.0, 270, 'Cómoda 4 cajones (mesilla)', 0.8, { asNight: true }],
     ['wallshelf', 0.78, 2.75, 1.7, 3.0, 0, 'Balda alta', 0.04, { z: 2.05 }],
     ['wallshelf', 2.67, 0.1, 2.92, 2.9, 270, 'Balda del cabecero', 0.04, { z: 1.95 }],
-    ['bin', 2.19, 1.62, 2.46, 1.89, 0],
+    ['bin', 1.73, 2.72, 2.0, 2.99, 0],
     ['roundmirror', 2.89, 1.775, 2.92, 2.775, 270, 'Espejo Ø 100', 1.0, { z: 0.87 }]] },
 };
 function makePreset(key) {
