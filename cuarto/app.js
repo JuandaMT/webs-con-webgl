@@ -87,9 +87,9 @@ const PRESETS = {
     ['roundmirror', 0.89, 2.97, 1.89, 3.0, 0, 'Espejo Ø 100', 1.0, { z: 0.87 }]] },
   K: { name: 'K · Cómoda junto a la cama, espejo encima', proj: { z: 2.05, shelf: true }, list: [
     ['rug', 1.05, 1.66, 2.3, 2.38], ['bed', 0.92, 0, 2.92, 1.55, 0],
-    ['longhang', 0.78, 2.5, 1.7, 3.0, 0], ['rack', 1.7, 2.5, 2.47, 3.0, 0, 'Barra + cómoda', 2.0],
+    ['longhang', 0.78, 2.5, 1.7, 3.0, 0],
     ['drawers', 2.47, 1.55, 2.92, 3.0, 270, 'Cómoda 4 cajones (mesilla)', 0.8, { asNight: true }],
-    ['wallshelf', 0.78, 2.75, 2.47, 3.0, 0, 'Balda alta', 0.04, { z: 2.05 }],
+    ['wallshelf', 0.78, 2.75, 1.7, 3.0, 0, 'Balda alta', 0.04, { z: 2.05 }],
     ['wallshelf', 2.67, 0.1, 2.92, 2.9, 270, 'Balda del cabecero', 0.04, { z: 1.95 }],
     ['bin', 2.19, 1.62, 2.46, 1.89, 0],
     ['roundmirror', 2.89, 1.775, 2.92, 2.775, 270, 'Espejo Ø 100', 1.0, { z: 0.87 }]] },
