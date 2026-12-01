@@ -26,7 +26,7 @@ const TYPES = {
   wallshelf:  { name: 'Balda alta',  w: 1.4,  d: 0.3,  h: 0.04, z: 2.05, col: '#c9a46a' },
   drawers:    { name: 'Cómoda 4 cajones', w: 1.22, d: 0.45, h: 0.8, col: '#7d818a' },
   longhang:   { name: 'Barra larga + zapatero', w: 0.92, d: 0.5, h: 2.1, col: '#cfc8bb' },
-  roundmirror:{ name: 'Espejo redondo', w: 0.9, d: 0.03, h: 0.9, z: 0.87, col: '#9fc3e6' },
+  roundmirror:{ name: 'Espejo redondo', w: 1.0, d: 0.03, h: 1.0, z: 0.87, col: '#9fc3e6' },
   mirror:     { name: 'Espejo',      w: 0.5,  d: 0.04, h: 1.7, col: '#9fc3e6' },
   rug:        { name: 'Alfombra',    w: 1.5,  d: 0.72, h: 0.02, col: '#b9b3a6' },
   pouf:       { name: 'Pouf',        w: 0.6,  d: 0.6,  h: 0.4,  col: '#8f6f9e' },
@@ -64,14 +64,16 @@ const PRESETS = {
     ['shelfcol', 1.35, 2.55, 1.77, 3.0, 0, 'Baldas', 1.9, { style: 'white' }],
     ['rack', 1.77, 2.55, 2.3, 3.0, 0, 'Barra', 2.1, { style: 'white', noTop: true }],
     ['mirror', 2.35, 2.96, 2.9, 3.0, 0]] },
-  H: { name: 'H · A con tu armario dibujado', list: [
+  H: { name: 'H · A con tu armario dibujado', proj: { z: 2.05, shelf: true }, list: [
     ['rug', 1.05, 1.66, 2.55, 2.38], ['bed', 0.92, 0, 2.92, 1.55, 0], ['longhang', 0.78, 2.5, 1.7, 3.0, 0],
     ['drawers', 1.7, 2.55, 2.92, 3.0, 0], ['wallshelf', 0.78, 2.75, 2.92, 3.0, 0, 'Balda alta', 0.04, { z: 2.05 }],
-    ['roundmirror', 1.86, 2.97, 2.76, 3.0, 0, 'Espejo Ø 90', 0.9, { z: 0.87 }]] },
-  I: { name: 'I · A con tu armario, cómoda a la izquierda', list: [
+    ['wallshelf', 2.67, 0.1, 2.92, 2.9, 270, 'Balda del cabecero', 0.04, { z: 1.95 }],
+    ['roundmirror', 1.81, 2.97, 2.81, 3.0, 0, 'Espejo Ø 100', 1.0, { z: 0.87 }]] },
+  I: { name: 'I · A con tu armario, cómoda a la izquierda', proj: { z: 2.05, shelf: true }, list: [
     ['rug', 1.05, 1.66, 2.55, 2.38], ['bed', 0.92, 0, 2.92, 1.55, 0], ['drawers', 0.78, 2.55, 2.0, 3.0, 0],
     ['longhang', 2.0, 2.5, 2.92, 3.0, 0], ['wallshelf', 0.78, 2.75, 2.92, 3.0, 0, 'Balda alta', 0.04, { z: 2.05 }],
-    ['roundmirror', 0.94, 2.97, 1.84, 3.0, 0, 'Espejo Ø 90', 0.9, { z: 0.87 }]] },
+    ['wallshelf', 2.67, 0.1, 2.92, 2.9, 270, 'Balda del cabecero', 0.04, { z: 1.95 }],
+    ['roundmirror', 0.89, 2.97, 1.89, 3.0, 0, 'Espejo Ø 100', 1.0, { z: 0.87 }]] },
 };
 function makePreset(key) {
   let id = 1;
@@ -84,7 +86,7 @@ function makePreset(key) {
     room: { W: 2.92, D: 3.0, H: 2.5, doorW: 0.68, win: { wall: 'top', w: 1.0, sill: 0.9, head: 2.0 } },
     items,
     screen: { yc: 1.51, width: 2.16, top: 2.1 },   // la cortina es fija
-    proj: { x: 2.8, y: 1.51, z: 2.15, ratio: 1.3, on: true },
+    proj: { x: 2.8, y: 1.51, z: 2.15, ratio: 1.3, on: true, ...(PRESETS[key].proj || {}) },
     nextId: id,
   };
 }
@@ -288,6 +290,7 @@ function analyze() {
     out.turn = turn;
     if (turn > 25) out.list.push(['warn', `Para ver la pantalla desde la almohada giras la cabeza ${Math.round(turn)}°.`]);
   }
+  if (S.proj.shelf) out.list.push(['ok', `Proyector apoyado en la balda del cabecero, a ${Math.round(S.proj.z * 100)} cm del suelo.`]);
   if (!S.items.some((i) => i.type === 'bed')) out.list.push(['warn', 'No hay cama en el plano.']);
   if (out.list.every((l) => l[0] === 'ok') || !out.list.length) out.list.push(['ok', 'Sin choques ni pasos estrechos.']);
   return out;
@@ -896,8 +899,8 @@ function furniture3D(it) {
     gp.add(box(w - 0.06, 0.01, 0.015, led, 0, -0.01, -sd / 2 + 0.03, false));
     const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.035, 0.08, 14), M('#a9a9a4')); pot.position.set(-w / 2 + 0.15, 0.075, 0); gp.add(pot);
     const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.09, 12, 10), M('#3f7d4a')); leaf.position.set(-w / 2 + 0.15, 0.175, 0); leaf.scale.y = 0.8; gp.add(leaf);
-    gp.add(box(0.2, 0.12, 0.16, M('#b3a58e'), 0.1, 0.095, 0));
-    [0, 1, 2].forEach((k) => gp.add(box(0.045, 0.1 + k * 0.02, 0.045, M(['#1b1d22', '#6b5a3d', '#2b3340'][k]), w / 2 - 0.4 + k * 0.07, 0.085 + k * 0.01, 0)));
+    gp.add(box(0.2, 0.12, 0.16, M('#b3a58e'), -w / 2 + 0.42, 0.095, 0));
+    [0, 1, 2].forEach((k) => gp.add(box(0.045, 0.1 + k * 0.02, 0.045, M(['#1b1d22', '#6b5a3d', '#2b3340'][k]), -w / 2 + 0.66 + k * 0.07, 0.085 + k * 0.01, 0)));
   } else if (it.type === 'mirror') {
     gp.add(box(w, h - 0.05, 0.03, M('#16181b'), 0, 0.05 + (h - 0.05) / 2, 0));
     gp.add(box(w - 0.06, h - 0.11, 0.012, new THREE.MeshStandardMaterial({ color: '#cfe0ee', roughness: 0.1, metalness: 0.5, emissive: '#6f8aa3', emissiveIntensity: 0.35 }), 0, 0.05 + (h - 0.05) / 2, -0.012, false));
@@ -938,7 +941,7 @@ function build3Ddyn() {
   lens.rotation.z = Math.PI / 2; lens.position.set(-0.17, 0, 0); pj.add(lens);
   pj.position.set(P.x, P.z, P.y); dynG.add(pj);
   const rodH = Math.max(0, H - P.z - 0.05);
-  if (rodH > 0.01) dynG.add(box(0.02, rodH, 0.02, M('#888'), P.x, P.z + 0.05 + rodH / 2, P.y, false));
+  if (rodH > 0.01 && !P.shelf) dynG.add(box(0.02, rodH, 0.02, M('#888'), P.x, P.z + 0.05 + rodH / 2, P.y, false));
   // haz + imagen
   if (P.on) {
     if (!movieTex) movieTex = makeMovieTex();
