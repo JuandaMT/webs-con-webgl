@@ -24,6 +24,8 @@ const TYPES = {
   wallrack:   { name: 'Perchero de pared + cómoda', w: 1.6, d: 0.4, h: 2.1, col: '#cfc8bb' },
   shelfcol:   { name: 'Columna de baldas', w: 0.42, d: 0.45, h: 1.9, col: '#c9a46a' },
   wallshelf:  { name: 'Balda alta',  w: 1.4,  d: 0.3,  h: 0.04, z: 2.05, col: '#c9a46a' },
+  floatnight: { name: 'Mesita flotante', w: 0.4, d: 0.3, h: 0.2, z: 0.45, col: '#c99a63' },
+  bin:        { name: 'Papelera',    w: 0.27, d: 0.27, h: 0.3, col: '#2f343b' },
   drawers:    { name: 'Cómoda 4 cajones', w: 1.22, d: 0.45, h: 0.8, col: '#7d818a' },
   longhang:   { name: 'Barra larga + zapatero', w: 0.92, d: 0.5, h: 2.1, col: '#cfc8bb' },
   roundmirror:{ name: 'Espejo redondo', w: 1.0, d: 0.03, h: 1.0, z: 0.87, col: '#9fc3e6' },
@@ -68,11 +70,13 @@ const PRESETS = {
     ['rug', 1.05, 1.66, 2.55, 2.38], ['bed', 0.92, 0, 2.92, 1.55, 0], ['longhang', 0.78, 2.5, 1.7, 3.0, 0],
     ['drawers', 1.7, 2.55, 2.92, 3.0, 0], ['wallshelf', 0.78, 2.75, 2.92, 3.0, 0, 'Balda alta', 0.04, { z: 2.05 }],
     ['wallshelf', 2.67, 0.1, 2.92, 2.9, 270, 'Balda del cabecero', 0.04, { z: 1.95 }],
+    ['floatnight', 2.62, 1.6, 2.92, 2.0, 270, 'Mesita flotante', 0.2, { z: 0.45 }], ['bin', 2.64, 1.67, 2.9, 1.93, 0],
     ['roundmirror', 1.81, 2.97, 2.81, 3.0, 0, 'Espejo Ø 100', 1.0, { z: 0.87 }]] },
   I: { name: 'I · A con tu armario, cómoda a la izquierda', proj: { z: 2.05, shelf: true }, list: [
     ['rug', 1.05, 1.66, 2.55, 2.38], ['bed', 0.92, 0, 2.92, 1.55, 0], ['drawers', 0.78, 2.55, 2.0, 3.0, 0],
     ['longhang', 2.0, 2.5, 2.92, 3.0, 0], ['wallshelf', 0.78, 2.75, 2.92, 3.0, 0, 'Balda alta', 0.04, { z: 2.05 }],
     ['wallshelf', 2.67, 0.1, 2.92, 2.9, 270, 'Balda del cabecero', 0.04, { z: 1.95 }],
+    ['floatnight', 2.62, 1.6, 2.92, 2.0, 270, 'Mesita flotante', 0.2, { z: 0.45 }], ['bin', 2.64, 1.67, 2.9, 1.93, 0],
     ['roundmirror', 0.89, 2.97, 1.89, 3.0, 0, 'Espejo Ø 100', 1.0, { z: 0.87 }]] },
 };
 function makePreset(key) {
@@ -172,7 +176,7 @@ function imageGeom() {
 function analyze() {
   const { W, D, doorW } = S.room;
   const out = { overlaps: new Set(), gaps: [], list: [] };
-  const rects = S.items.filter((i) => i.type !== 'rug' && !(i.z > 0.5)).map((it) => ({ it, r: rect(it) }));
+  const rects = S.items.filter((i) => i.type !== 'rug' && i.type !== 'bin' && !(i.z > 0.4)).map((it) => ({ it, r: rect(it) }));
   const walls = wallRects();
 
   // choques entre muebles / con la pared / puerta
@@ -460,7 +464,7 @@ function drawItem(it) {
   g.fillStyle = T.col; g.strokeStyle = bad ? '#ef4a4a' : 'rgba(20,18,14,.7)'; g.lineWidth = (bad ? 3 : 1.6) * lw;
   if (it.type === 'rug') { g.globalAlpha = 0.6; g.strokeStyle = 'rgba(20,18,14,.18)'; }
   if (it.type === 'wallshelf') { g.globalAlpha = 0.3; g.setLineDash([0.06, 0.04]); }
-  rr(-w / 2, -d / 2, w, d, 0.03); g.fill(); g.stroke(); g.globalAlpha = 1; g.setLineDash([]);
+  rr(-w / 2, -d / 2, w, d, it.type === 'bin' ? w / 2 : 0.03); g.fill(); g.stroke(); g.globalAlpha = 1; g.setLineDash([]);
   g.lineWidth = lw;
   if (it.type === 'bed') {
     g.fillStyle = '#e9e5dc'; g.strokeStyle = 'rgba(0,0,0,.35)';
@@ -878,6 +882,18 @@ function furniture3D(it) {
     [['#f1efe9', 0.18], ['#d7a640', 0.17], ['#7e8aa0', 0.16]].forEach(([c, hh], k) => gp.add(box(0.26, hh * 0.35, 0.2, M(c), -0.22 + k * 0.01, 0.2325 + 0.0175 + k * 0.058, 0.08)));
     gp.add(box(0.2, 0.16, 0.14, M('#2f343b'), 0.2, 0.2325 + 0.08, 0.06));
     [['#e8e6e0', -0.3], ['#2b2e35', -0.15], ['#b05a4a', 0.02], ['#d7a640', 0.17]].forEach(([c, x]) => [0, 1].forEach((j) => gp.add(box(0.1, 0.06, 0.26, M(c), x + j * 0.11 - 0.05 + (x > 0 ? 0.1 : 0), 0.04, 0.04))));
+  } else if (it.type === 'floatnight') {
+    const wd = M('#c99a63');
+    gp.add(box(w, h, d, wd, 0, h / 2, 0));
+    gp.add(box(w - 0.05, h - 0.06, 0.016, M('#d6aa72'), 0, h / 2 - 0.005, -d / 2 - 0.004));
+    gp.add(box(w - 0.05, 0.012, 0.012, M('#5a4026'), 0, h - 0.04, -d / 2 - 0.012, false));
+    gp.add(box(0.07, 0.01, 0.15, M('#15171a'), -0.06, h + 0.005, 0.0));                     // móvil cargando
+    const cd = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.07, 18), M('#f1efe9')); cd.position.set(0.1, h + 0.035, 0.02); gp.add(cd);
+  } else if (it.type === 'bin') {
+    const r = w / 2, body = new THREE.Mesh(new THREE.CylinderGeometry(r, r * 0.88, h, 28, 1, true), new THREE.MeshStandardMaterial({ color: '#2f343b', roughness: 0.6, side: THREE.DoubleSide }));
+    body.position.y = h / 2; body.castShadow = true; gp.add(body);
+    const base = new THREE.Mesh(new THREE.CircleGeometry(r * 0.88, 28), M('#1b1e23')); base.rotation.x = -Math.PI / 2; base.position.y = 0.005; gp.add(base);
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(r, 0.006, 8, 32), M('#4a505a')); rim.rotation.x = Math.PI / 2; rim.position.y = h; gp.add(rim);
   } else if (it.type === 'roundmirror') {
     const r = w / 2;
     const frame = new THREE.Mesh(new THREE.TorusGeometry(r, 0.012, 8, 56), M('#15171a')); frame.position.set(0, h / 2, 0); gp.add(frame);
