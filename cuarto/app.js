@@ -87,11 +87,11 @@ const PRESETS = {
     ['roundmirror', 0.89, 2.97, 1.89, 3.0, 0, 'Espejo Ø 100', 1.0, { z: 0.87 }]] },
   K: { name: 'K · Cómoda junto a la cama, espejo encima', proj: { z: 2.09, shelf: true }, list: [
     ['rug', 1.05, 1.66, 2.3, 2.38], ['bed', 0.92, 0, 2.92, 1.55, 0],
-    ['longhang', 0.78, 2.5, 1.7, 3.0, 0],
+    ['longhang', 0.78, 2.5, 1.98, 3.0, 0],
     ['drawers', 2.47, 1.55, 2.92, 3.0, 270, 'Cómoda 4 cajones (mesilla)', 0.8, { asNight: true }],
     ['wallshelf', 0.78, 2.75, 2.92, 3.0, 0, 'Balda alta', 0.04, { z: 2.0 }],
     ['wallshelf', 2.67, 0.1, 2.92, 2.75, 270, 'Balda del cabecero', 0.04, { z: 2.0 }],
-    ['bin', 1.74, 2.68, 2.01, 2.95, 0],
+    ['bin', 2.03, 2.68, 2.3, 2.95, 0],
     ['roundmirror', 2.89, 1.775, 2.92, 2.775, 270, 'Espejo Ø 100', 1.0, { z: 0.87 }]] },
 };
 function makePreset(key) {
@@ -102,6 +102,7 @@ function makePreset(key) {
   });
   return {
     v: 3,
+    preset: key,
     room: { W: 2.92, D: 3.0, H: 2.5, doorW: 0.68, win: { wall: 'top', w: 1.0, sill: 0.9, head: 2.0 } },
     items,
     screen: { yc: 1.51, width: 2.16, top: 2.1 },   // la cortina es fija
@@ -219,7 +220,7 @@ function analyze() {
   // huecos libres (cotas) entre pares de muebles y con paredes
   const boxes = rects.map((o) => ({ ...o.r, name: o.it.name, item: true }));
   const all = boxes.concat(walls.map((w) => ({ ...w, name: 'pared ' + w.wall, item: false })));
-  const blockers = boxes.concat([{ ...stubRect(), name: 'puerta' }, { ...pilarRect(), name: 'pilar' }]);
+  const blockers = boxes.concat([{ ...stubRect(), name: 'puerta' }, { ...pilarRect(), name: 'pilar' }], S.items.filter((i) => i.type === 'bin').map((i) => ({ ...rect(i), name: i.name })));
   const seen = new Set();
   boxes.forEach((a, i) => {
     all.forEach((b, j) => {
@@ -664,7 +665,10 @@ $('#undoBtn').addEventListener('click', undo);
 $('#presetSel').addEventListener('change', (e) => {
   const v = e.target.value; if (!v) return;
   S = makePreset(v); sel = null; snapshot(); persist(); refresh(true); resizePlan();
-  e.target.value = '';
+});
+$('#resetBtn').addEventListener('click', () => {
+  if (!S.preset) return;
+  S = makePreset(S.preset); sel = null; snapshot(); persist(); refresh(true); resizePlan();
 });
 $('#pngBtn').addEventListener('click', () => {
   planC.toBlob((b) => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'plano-cuarto.png'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); });
@@ -672,6 +676,8 @@ $('#pngBtn').addEventListener('click', () => {
 
 function setVal(id, v) { const el = $(id); if (document.activeElement !== el) el.value = String(v); }
 function syncPanel() {
+  $('#presetSel').value = S.preset && PRESETS[S.preset] ? S.preset : '';
+  $('#resetBtn').disabled = !(S.preset && PRESETS[S.preset]);
   const it = getSel();
   $('#inspector').hidden = !it;
   if (it) {
