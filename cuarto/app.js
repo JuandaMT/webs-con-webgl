@@ -744,7 +744,57 @@ $('#pngBtn').addEventListener('click', () => {
 });
 
 function setVal(id, v) { const el = $(id); if (document.activeElement !== el) el.value = String(v); }
+/* ---------- lista de la compra (por propuesta) ---------- */
+const SHOP = {
+  O: {
+    note: 'Medidas de la propuesta O. Precios vistos en diciembre de 2026: compruébalos antes de comprar.',
+    have: 'Ya lo tienes: cama, cortina de proyección, proyector, Xbox Series S, lámpara Govee y cargador por inducción.',
+    items: [
+      { id: 'comoda', name: 'Cómoda de 6 cajones', dim: '140 × 40 × 72 cm · junto a la cama, hace de mesilla', buy: [['IKEA KULLEN', 'https://www.ikea.com/es/en/p/kullen-chest-of-6-drawers-white-90309245/']], price: '89 € (negro-marrón) · 99,99 € (blanco)' },
+      { id: 'espejo', name: 'Espejo redondo sin marco', dim: 'Ø 100 cm · borde inferior a 90 cm, junto a la puerta', buy: [['Leroy Merlin COLORBAN', 'https://www.leroymerlin.es/productos/espejo-sin-moldura-redondo100x100-cm-82225935.html']], price: '69,99 €' },
+      { id: 'barra', name: 'Barra de ropa de pared', dim: '≈ 100 cm · a 175 cm del suelo, sobre la cómoda · que sobresalga 28–30 cm de la pared', buy: [['Perchero de tubo negro (ManoMano)', 'https://www.manomano.es/p/schwarze-wandmontierte-garderobe-aus-metallrohr-fur-kleiderbugel-hute-und-kleidung-45-kg-einfache-montage-und-multifunktionales-design-209496681'], ['Barra negra 2 m para cortar (Leroy)', 'https://www.leroymerlin.es/productos/barra-armario-ovalada-de-2-m-de-largo-y-30-x-15-mm-81968129.html']], price: 'barra Leroy 12,78 € + soportes' },
+      { id: 'ganchos', name: 'Ganchos de pared (moto y gym)', dim: '≈ 60 cm, 4–5 ganchos · a 165 cm, sobre la balda larga', buy: [['Leroy SPACEO Livia negro', 'https://www.leroymerlin.es/productos/perchero-de-pared-spaceo-livia-negro-con-5-ganchos-dobles-87687952.html']], price: '17,49 € (comprueba el ancho)' },
+      { id: 'baldaalta', name: 'Balda alta en L (proyector, Xbox y juegos)', dim: '2 tableros de 25 × 240 × 2,8 cm · uno cortado a 214 cm · a 200 cm del suelo', buy: [['Tablero pino macizo 25×240 (Leroy)', 'https://www.leroymerlin.es/productos/tablero-macizo-de-pino-de-25x240x2-8-cm-12050731.html']], price: 'corte a medida en tienda' },
+      { id: 'baldaespejo', name: 'Balda larga bajo el espejo', dim: '162 × 28 × 1,8 cm · a 85 cm del suelo · casco, llaves y perfumes', buy: [['Tablero pino 50×200×1,8 para cortar (Leroy)', 'https://www.leroymerlin.es/productos/tablero-madera-pino-de-50x200cm-y-18mm-de-espesor-14946974.html']], price: '21,49 €' },
+      { id: 'soportes', name: 'Soportes de balda', dim: 'uno cada 60–80 cm · más juntos bajo el proyector y la Xbox', buy: [['Ocultos 150 mm (Obramat)', 'https://www.obramat.es/productos/soporte-oculto-para-balda-l-150mm-bicromatado-amig-10981222.html'], ['Escuadra negra 14,5 × 18 cm (Leroy)', 'https://www.leroymerlin.es/productos/soporte-para-estante-de-acero-negro-14-5x18-cm-carga-max-15-kg-82625927.html']], price: '' },
+      { id: 'led', name: 'Luz LED bajo las baldas', dim: 'tira 3000 K de enchufe · ≈ 5 m (balda alta) + perfil de aluminio', buy: [['Kit Cutflexi 3000K 5 m (Leroy)', 'https://www.leroymerlin.es/productos/kit-tira-led-220-240v-smd-2835-cutflexi-inspire-ip20-apto-para-zonas-secas-5000-lm-luz-blanco-calido-3000k-5-metros-corte-c-3-12cm-87978084.html'], ['Perfil aluminio 2 m (Leroy)', 'https://www.leroymerlin.es/productos/perfil-para-tira-led-de-aluminio-de-2000-mm-de-longitud-89129203.html']], price: '52,99 € + perfil' },
+      { id: 'zapatero', name: 'Zapatero bajo abierto', dim: '≈ 80 × 33 × 50 cm, 2 baldas · bajo la balda larga, junto a la puerta', buy: [['Zapatero Baxter (Sklum, comprueba medidas)', 'https://www.sklum.com/es/comprar-zapateros/103470-zapatero-en-madera-y-acero-baxter.html']], price: 'o busca «zapatero metálico 2 baldas»' },
+      { id: 'papelera', name: 'Papelera', dim: 'Ø 25–27 cm, hasta 30 cm de alto · bajo la balda larga', buy: [], price: 'cualquiera' },
+      { id: 'cables', name: 'Regleta y canaleta', dim: 'regleta en la balda alta para proyector y Xbox · canaleta hasta el enchufe', buy: [], price: 'ferretería' },
+      { id: 'alfombra', name: 'Alfombra (opcional)', dim: '≈ 125 × 75 cm · en el paso junto a la cama', buy: [], price: '' },
+    ],
+  },
+};
+let shopDone = {};
+try { shopDone = JSON.parse(localStorage.getItem('cuarto-compra-v1')) || {}; } catch (e) { shopDone = {}; }
+const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+let shopFor = null;
+function renderShop() {
+  const key = S.preset && SHOP[S.preset] ? S.preset : null;
+  $('#shopCard').hidden = !key;
+  if (!key || key === shopFor) return;
+  shopFor = key;
+  const L = SHOP[key];
+  $('#shopTitle').textContent = '· propuesta ' + key;
+  $('#shopNote').textContent = L.note;
+  $('#shopHave').textContent = L.have;
+  $('#shopList').innerHTML = L.items.map((it) => {
+    const id = key + ':' + it.id, done = !!shopDone[id];
+    const links = it.buy.map(([t, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(t)}</a>`).join('');
+    return `<li class="${done ? 'done' : ''}"><input type="checkbox" data-id="${esc(id)}" ${done ? 'checked' : ''} aria-label="Comprado: ${esc(it.name)}">` +
+      `<div><b>${esc(it.name)}</b><div class="dim">${esc(it.dim)}</div></div>` +
+      `<div class="buy">${links}${it.price ? `<span class="price">${esc(it.price)}</span>` : ''}</div></li>`;
+  }).join('');
+}
+$('#shopList').addEventListener('change', (e) => {
+  const cb = e.target.closest('input[type=checkbox]'); if (!cb) return;
+  shopDone[cb.dataset.id] = cb.checked;
+  cb.closest('li').classList.toggle('done', cb.checked);
+  try { localStorage.setItem('cuarto-compra-v1', JSON.stringify(shopDone)); } catch (err) { /* sin almacenamiento */ }
+});
+
 function syncPanel() {
+  renderShop();
   $('#presetSel').value = S.preset && PRESETS[S.preset] ? S.preset : '';
   $('#resetBtn').disabled = !(S.preset && PRESETS[S.preset]);
   const it = getSel();
