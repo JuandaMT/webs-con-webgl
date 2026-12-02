@@ -29,6 +29,9 @@ const TYPES = {
   drawers:    { name: 'Cómoda 4 cajones', w: 1.22, d: 0.45, h: 0.8, col: '#7d818a' },
   longhang:   { name: 'Barra larga + zapatero', w: 0.92, d: 0.5, h: 2.1, col: '#cfc8bb' },
   roundmirror:{ name: 'Espejo redondo', w: 1.0, d: 0.03, h: 1.0, z: 0.87, col: '#9fc3e6' },
+  rail:       { name: 'Barra de pared', w: 1.0, d: 0.5, h: 1.0, z: 0.85, col: '#cfc8bb' },
+  entry:      { name: 'Banco y ganchos', w: 0.62, d: 0.35, h: 1.9, col: '#a98a62' },
+  xbox:       { name: 'Xbox Series S', w: 0.275, d: 0.151, h: 0.065, z: 2.035, col: '#f1efe9' },
   mirror:     { name: 'Espejo',      w: 0.5,  d: 0.04, h: 1.7, col: '#9fc3e6' },
   rug:        { name: 'Alfombra',    w: 1.5,  d: 0.72, h: 0.02, col: '#b9b3a6' },
   pouf:       { name: 'Pouf',        w: 0.6,  d: 0.6,  h: 0.4,  col: '#8f6f9e' },
@@ -101,6 +104,21 @@ const PRESETS = {
     ['wallshelf', 0.85, 2.7, 2.4, 3.0, 0, 'Balda de madera', 0.04, { z: 0.8 }],
     ['bin', 0.9, 2.68, 1.17, 2.95, 0],
     ['roundmirror', 1.12, 2.97, 2.12, 3.0, 0, 'Espejo Ø 100', 1.0, { z: 0.87 }]] },
+  M: { name: 'M · Por zonas: noche, vestir, salida y ocio', proj: { z: 2.09, shelf: true }, list: [
+    ['rug', 1.05, 1.66, 2.3, 2.4], ['bed', 0.92, 0, 2.92, 1.55, 0],
+    // noche + vestir: cómoda de 6 cajones junto a la cama (lámpara y cargador) con la barra encima
+    ['drawers', 2.52, 1.55, 2.92, 2.95, 270, 'Cómoda 6 cajones', 0.72, { cols: 3, rows: 2, nightKit: true }],
+    ['rail', 2.42, 1.95, 2.92, 2.95, 270, 'Barra de ropa', 1.0, { z: 0.85 }],
+    // ocio: balda alta del cabecero con el proyector y la Xbox
+    ['wallshelf', 2.67, 0.1, 2.92, 2.75, 270, 'Balda alta (proyector y Xbox)', 0.035, { z: 2.0 }],
+    ['xbox', 2.75, 1.06, 2.9, 1.335, 270, 'Xbox Series S', 0.065, { z: 2.035 }],
+    // salida: banco con ganchos (moto y gym), papelera debajo, espejo con consola de llaves y perfumes
+    ['entry', 0.78, 2.65, 1.4, 3.0, 0, 'Moto y gym'],
+    ['bin', 0.95, 2.7, 1.22, 2.97, 0],
+    ['wallshelf', 1.5, 2.78, 2.4, 3.0, 0, 'Consola: llaves y perfumes', 0.035, { z: 0.85, keys: true }],
+    ['roundmirror', 1.45, 2.97, 2.45, 3.0, 0, 'Espejo Ø 100', 1.0, { z: 0.9 }],
+    // de vez en cuando: juegos de mesa en la balda alta de la entrada
+    ['wallshelf', 0.78, 2.75, 2.92, 3.0, 0, 'Balda alta (juegos de mesa)', 0.035, { z: 2.0, games: true, gamesAt: 0.15 }]] },
 };
 function makePreset(key) {
   let id = 1;
@@ -302,7 +320,7 @@ function analyze() {
     }
   } else if (eye) out.list.push(['ok', 'Proyector apagado: no se comprueba el haz.']);
   // armario abierto, ventana y giro de cabeza
-  const hang = S.items.filter((i) => i.type === 'rack' || i.type === 'wallrack' || i.type === 'longhang').reduce((t, i) => t + Math.max(0, i.w - 0.1), 0);
+  const hang = S.items.filter((i) => i.type === 'rack' || i.type === 'wallrack' || i.type === 'longhang' || i.type === 'rail').reduce((t, i) => t + Math.max(0, i.w - 0.1), 0);
   if (hang > 0) out.list.push([hang >= 1.8 ? 'ok' : hang >= 1.2 ? 'warn' : 'bad', `Barra para colgar: ${hang.toFixed(1)} m.`]);
   const span = winSpan();
   if (span) {
@@ -488,6 +506,7 @@ function drawItem(it) {
   g.fillStyle = T.col; g.strokeStyle = bad ? '#ef4a4a' : 'rgba(20,18,14,.7)'; g.lineWidth = (bad ? 3 : 1.6) * lw;
   if (it.type === 'rug') { g.globalAlpha = 0.6; g.strokeStyle = 'rgba(20,18,14,.18)'; }
   if (it.type === 'wallshelf') { g.globalAlpha = 0.3; g.setLineDash([0.06, 0.04]); }
+  if (it.type === 'rail') { g.globalAlpha = 0.45; g.setLineDash([0.05, 0.03]); }
   rr(-w / 2, -d / 2, w, d, it.type === 'bin' ? w / 2 : 0.03); g.fill(); g.stroke(); g.globalAlpha = 1; g.setLineDash([]);
   g.lineWidth = lw;
   if (it.type === 'bed') {
@@ -504,14 +523,19 @@ function drawItem(it) {
     g.strokeStyle = 'rgba(0,0,0,.45)'; g.beginPath(); [0.25, 0.5, 0.75].forEach((f) => { g.moveTo(-w / 2 + 0.03, -d / 2 + d * f); g.lineTo(w / 2 - 0.03, -d / 2 + d * f); }); g.stroke();
     g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(-w / 2, -d / 2, w, 0.025);
   } else if (it.type === 'drawers') {
-    g.strokeStyle = 'rgba(0,0,0,.5)'; g.beginPath(); g.moveTo(0, -d / 2); g.lineTo(0, d / 2); g.stroke();
+    const cols = it.cols || 2;
+    g.strokeStyle = 'rgba(0,0,0,.5)'; g.beginPath(); for (let k = 1; k < cols; k++) { const x = -w / 2 + (w * k) / cols; g.moveTo(x, -d / 2); g.lineTo(x, d / 2); } g.stroke();
     g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(-w / 2, -d / 2, w, 0.025);
-  } else if (it.type === 'rack' || it.type === 'wallrack' || it.type === 'longhang') {
-    const ry = it.type === 'wallrack' || it.type === 'longhang' ? d / 2 - 0.09 : 0;
+  } else if (it.type === 'entry') {
+    g.strokeStyle = '#15171a'; g.lineWidth = 2 * lw; g.beginPath(); g.moveTo(-w / 2 + 0.03, d / 2 - 0.03); g.lineTo(w / 2 - 0.03, d / 2 - 0.03); g.stroke();
+    g.fillStyle = '#15171a'; [-0.22, -0.07, 0.08, 0.23].forEach((f) => { g.beginPath(); g.arc((f * w) / 0.62, d / 2 - 0.07, 0.018, 0, 7); g.fill(); });
+  } else if (it.type === 'rack' || it.type === 'wallrack' || it.type === 'longhang' || it.type === 'rail') {
+    const ry = it.type === 'wallrack' || it.type === 'longhang' ? d / 2 - 0.09 : it.type === 'rail' ? d / 2 - 0.25 : 0;
+    if (it.type === 'rail') { g.globalAlpha = 0.55; }
     g.strokeStyle = '#15171a'; g.lineWidth = 2.6 * lw; g.beginPath(); g.moveTo(-w / 2 + 0.04, ry); g.lineTo(w / 2 - 0.04, ry); g.stroke();
     g.lineWidth = lw; g.strokeStyle = 'rgba(0,0,0,.5)'; g.beginPath();
     for (let x = -w / 2 + 0.08; x < w / 2 - 0.06; x += 0.07) { g.moveTo(x, ry - 0.13); g.lineTo(x + 0.03, ry + 0.13); }
-    g.stroke(); g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(-w / 2, -d / 2, w, 0.025);
+    g.stroke(); g.fillStyle = 'rgba(0,0,0,.55)'; if (it.type !== 'rail') g.fillRect(-w / 2, -d / 2, w, 0.025); g.globalAlpha = 1;
   } else if (it.type === 'nightstand' || it.type === 'dresser') {
     g.fillStyle = 'rgba(0,0,0,.4)'; g.fillRect(-w / 2, -d / 2, w, 0.025);
   }
@@ -897,12 +921,20 @@ function furniture3D(it) {
     const dk = M('#5e6269'), blk = M('#15171a');
     gp.add(box(w, h, d, dk, 0, h / 2, 0));
     gp.add(box(w + 0.02, 0.025, d + 0.02, M('#7a7e87'), 0, h + 0.0125, 0));
-    gp.add(box(0.008, h - 0.06, 0.004, blk, 0, h / 2, -d / 2 - 0.001, false));
-    gp.add(box(w - 0.04, 0.008, 0.004, blk, 0, h / 2, -d / 2 - 0.001, false));
-    [-1, 1].forEach((sx) => [0.27, 0.72].forEach((fy) => gp.add(box(0.14, 0.014, 0.02, M('#c8c9cc', { metalness: 0.5 }), sx * w * 0.25, h * fy, -d / 2 - 0.011, false))));
+    const cols = it.cols || 2, rows = it.rows || 2, hm = M('#c8c9cc', { metalness: 0.5 });
+    for (let k = 1; k < cols; k++) gp.add(box(0.008, h - 0.06, 0.004, blk, -w / 2 + (w * k) / cols, h / 2, -d / 2 - 0.001, false));
+    for (let j = 1; j < rows; j++) gp.add(box(w - 0.04, 0.008, 0.004, blk, 0, (h * j) / rows, -d / 2 - 0.001, false));
+    for (let k = 0; k < cols; k++) for (let j = 0; j < rows; j++) gp.add(box(Math.min(0.14, (w / cols) * 0.45), 0.014, 0.02, hm, -w / 2 + (w * (k + 0.5)) / cols, (h * (j + 0.6)) / rows, -d / 2 - 0.011, false));
     const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.04, 0.07, 16), M('#d8d2c4')); bowl.position.set(-w / 2 + 0.22, h + 0.06, 0); gp.add(bowl);
     gp.add(box(0.26, 0.02, 0.18, M('#8a8f96', { metalness: 0.4 }), 0, h + 0.035, 0.03));
     const jar = new THREE.Mesh(new THREE.SphereGeometry(0.055, 14, 12), M('#2f3d34')); jar.position.set(w / 2 - 0.15, h + 0.07, 0); gp.add(jar);
+    if (it.nightKit) {   // mesilla: lámpara Govee y cargador por inducción junto a la almohada
+      bowl.visible = false; jar.visible = false;
+      const lb = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.07, 0.03, 24), M('#e9e6df')); lb.position.set(w / 2 - 0.14, h + 0.015, 0); gp.add(lb);
+      const lt = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.055, 0.3, 24), new THREE.MeshBasicMaterial({ color: '#ffc89a' })); lt.position.set(w / 2 - 0.14, h + 0.18, 0); gp.add(lt);
+      const pad = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.012, 24), M('#2a2d33')); pad.position.set(w / 2 - 0.36, h + 0.006, 0.02); gp.add(pad);
+      gp.add(box(0.075, 0.009, 0.155, M('#15171a'), w / 2 - 0.36, h + 0.017, 0.02));
+    }
     if (it.asNight) {   // hace de mesilla: móvil cargando y vela junto a la cama
       jar.visible = false;
       gp.add(box(0.15, 0.01, 0.07, M('#15171a'), w / 2 - 0.22, h + 0.03, 0.04));
@@ -956,6 +988,39 @@ function furniture3D(it) {
     const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.09, 12, 10), M('#3f7d4a')); leaf.position.set(-w / 2 + 0.15, 0.175, 0); leaf.scale.y = 0.8; gp.add(leaf);
     gp.add(box(0.2, 0.12, 0.16, M('#b3a58e'), -w / 2 + 0.42, 0.095, 0));
     [0, 1, 2].forEach((k) => gp.add(box(0.045, 0.1 + k * 0.02, 0.045, M(['#1b1d22', '#6b5a3d', '#2b3340'][k]), -w / 2 + 0.66 + k * 0.07, 0.085 + k * 0.01, 0)));
+    if (it.games) {   // juegos de mesa: dos cajas apiladas y dos libros de pie
+      const gx = it.gamesAt ?? 0.1;
+      [['#b0452f', 0.075], ['#2f5d8a', 0.07]].forEach(([c, hh], k) => gp.add(box(0.3, hh, Math.min(0.24, sd - 0.02), M(c), gx, 0.035 + hh / 2 + k * 0.075, 0)));
+      [['#d7a640', 0], ['#4f6b45', 0.045]].forEach(([c, dx]) => gp.add(box(0.035, 0.24, Math.min(0.17, sd - 0.03), M(c), gx + 0.24 + dx, 0.035 + 0.12, 0)));
+    }
+    if (it.keys) {    // bandeja de llaves
+      gp.add(box(0.16, 0.015, 0.1, M('#7a5a3a'), w / 2 - 0.2, 0.043, 0));
+      gp.add(box(0.05, 0.006, 0.025, M('#b9bcc2', { metalness: 0.7 }), w / 2 - 0.2, 0.054, 0));
+    }
+  } else if (it.type === 'rail') {   // barra de pared sin mueble debajo (el objeto empieza en z)
+    const blk = M('#15171a', { roughness: 0.5, metalness: 0.3 }), rz = d / 2 - 0.25, ry = 0.9;
+    const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, w - 0.04, 12), blk); rod.rotation.z = Math.PI / 2; rod.position.set(0, ry, rz); rod.castShadow = true; gp.add(rod);
+    [-1, 1].forEach((sg) => { const a = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, 0.25, 10), blk); a.rotation.x = Math.PI / 2; a.position.set(sg * (w / 2 - 0.04), ry, d / 2 - 0.125); gp.add(a); });
+    const pal = ['#2b2e35', '#e8e6e0', '#4a5a72', '#bfc3c8', '#1e1f24', '#7a6a58', '#d9d3c7', '#35433a'].map((c) => M(c));
+    const n = Math.floor((w - 0.12) / 0.065);
+    for (let k = 0; k < n; k++) { const gh = 0.72 + (k % 3) * 0.06; gp.add(box(0.035, gh, d * 0.85, pal[(k * 3 + it.id) % pal.length], -w / 2 + 0.08 + k * 0.065, ry - 0.02 - gh / 2, rz)); }
+  } else if (it.type === 'entry') {  // banco y ganchos: moto y gym
+    const wd = M('#a98a62'), blk = M('#15171a', { roughness: 0.5, metalness: 0.3 });
+    gp.add(box(w, 0.035, d, wd, 0, 0.45, 0));
+    [-1, 1].forEach((sg) => gp.add(box(0.025, 0.43, d - 0.02, blk, sg * (w / 2 - 0.02), 0.215, 0)));
+    gp.add(box(w - 0.02, 0.03, 0.02, blk, 0, 1.65, d / 2 - 0.01, false));
+    const hx = [-0.22, -0.07, 0.08, 0.23].map((f) => f * w / 0.62);
+    hx.forEach((x) => { const pg = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.07, 8), blk); pg.rotation.x = Math.PI / 2; pg.position.set(x, 1.65, d / 2 - 0.05); gp.add(pg); });
+    gp.add(box(0.16, 0.62, 0.12, M('#22252b'), hx[0], 1.32, d / 2 - 0.09));           // chaqueta de moto
+    gp.add(box(0.13, 0.42, 0.14, M('#4a5a72'), hx[1], 1.4, d / 2 - 0.1));             // mochila del gym
+    gp.add(box(0.11, 0.5, 0.02, M('#e8e6e0'), hx[2], 1.38, d / 2 - 0.04));            // toalla
+    gp.add(box(0.12, 0.08, 0.06, M('#2f343b'), hx[3], 1.5, d / 2 - 0.06));            // riñonera
+    const hel = new THREE.Mesh(new THREE.SphereGeometry(0.13, 20, 16), M('#16181b', { roughness: 0.3, metalness: 0.2 })); hel.scale.set(1, 0.95, 1.1); hel.position.set(-0.1, 0.467 + 0.12, 0); hel.castShadow = true; gp.add(hel);
+    gp.add(box(0.14, 0.05, 0.02, M('#3d4a5a', { roughness: 0.15 }), -0.1, 0.467 + 0.13, -0.135, false));   // visera
+    gp.add(box(0.1, 0.03, 0.16, M('#2b2e35'), 0.16, 0.482, -0.02)); gp.add(box(0.1, 0.03, 0.16, M('#2b2e35'), 0.18, 0.512, 0.02));   // guantes
+  } else if (it.type === 'xbox') {
+    gp.add(box(w, h, d, M('#f1efe9', { roughness: 0.5 }), 0, h / 2, 0));
+    const vent = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.004, 24), M('#15171a')); vent.position.set(w / 2 - 0.07, h + 0.002, 0); gp.add(vent);
   } else if (it.type === 'mirror') {
     gp.add(box(w, h - 0.05, 0.03, M('#16181b'), 0, 0.05 + (h - 0.05) / 2, 0));
     gp.add(box(w - 0.06, h - 0.11, 0.012, new THREE.MeshStandardMaterial({ color: '#cfe0ee', roughness: 0.1, metalness: 0.5, emissive: '#6f8aa3', emissiveIntensity: 0.35 }), 0, 0.05 + (h - 0.05) / 2, -0.012, false));
