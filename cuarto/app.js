@@ -93,6 +93,13 @@ const PRESETS = {
     ['wallshelf', 2.67, 0.1, 2.92, 2.75, 270, 'Balda del cabecero', 0.04, { z: 2.0 }],
     ['bin', 2.03, 2.68, 2.3, 2.95, 0],
     ['roundmirror', 2.89, 1.775, 2.92, 2.775, 270, 'Espejo Ø 100', 1.0, { z: 0.87 }]] },
+  L: { name: 'L · Perchero sobre la cómoda y espejo con balda', proj: { z: 2.2, shelf: true }, list: [
+    ['rug', 1.05, 1.66, 2.3, 2.38], ['bed', 0.92, 0, 2.92, 1.55, 0],
+    ['wallrack', 2.47, 1.55, 2.92, 3.0, 270, 'Perchero + cómoda', 1.95, { asNight: true }],
+    ['wallshelf', 2.67, 0.1, 2.92, 1.55, 270, 'Balda del cabecero', 0.04, { z: 2.1 }],
+    ['wallshelf', 0.85, 2.7, 2.4, 3.0, 0, 'Balda de madera', 0.04, { z: 0.8 }],
+    ['bin', 0.9, 2.68, 1.17, 2.95, 0],
+    ['roundmirror', 1.12, 2.97, 2.12, 3.0, 0, 'Espejo Ø 100', 1.0, { z: 0.87 }]] },
 };
 function makePreset(key) {
   let id = 1;
@@ -880,6 +887,10 @@ function furniture3D(it) {
     const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.09, 12, 10), M('#3f7d4a')); leaf.position.set(-w / 2 + 0.2, h + 0.16, sz); leaf.scale.y = 0.8; gp.add(leaf);
     [0, 1, 2].forEach((k) => gp.add(box(0.045, 0.1 + k * 0.02, 0.045, M(['#1b1d22', '#6b5a3d', '#2b3340'][k]), w / 2 - 0.5 + k * 0.07, h + 0.07 + k * 0.01, sz)));
     gp.add(box(0.2, 0.12, 0.16, M('#b3a58e'), w / 2 - 0.15, h + 0.08, sz));
+    if (it.asNight) {   // hace de mesilla junto a la cama
+      gp.add(box(0.15, 0.01, 0.07, M('#15171a'), w / 2 - 0.22, bh + 0.03, -d / 2 + 0.12));
+      const cd = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.07, 18), M('#f1efe9')); cd.position.set(w / 2 - 0.42, bh + 0.035, -d / 2 + 0.12); gp.add(cd);
+    }
   } else if (it.type === 'drawers') {
     const dk = M('#5e6269'), blk = M('#15171a');
     gp.add(box(w, h, d, dk, 0, h / 2, 0));
