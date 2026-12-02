@@ -332,8 +332,8 @@ void main(){
   // Glitch: el susto al pasar la página (pocas filas, pocos cambios por segundo)
   if (uGlitch > 0.001){
     float row = floor(gl_FragCoord.y / (uRes.y / 28.0));
-    float t = floor(uTime * 12.0);
-    if (hash(vec2(row, t)) > 0.72) p.x += (hash(vec2(row, t + 9.0)) - 0.5) * uGlitch * 0.45;
+    float t = floor(uTime * 16.0);
+    if (hash(vec2(row, t)) > 0.62) p.x += (hash(vec2(row, t + 9.0)) - 0.5) * uGlitch * 0.65;
   }
 
   int i = int(floor(uChapter));

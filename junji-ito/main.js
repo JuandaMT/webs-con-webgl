@@ -71,7 +71,7 @@ const tilt = { x: 0, y: 0, tx: 0, ty: 0 };
 let kick = 0;
 let glitch = 0;
 // Ajustes del glitch: intensidad (0..1), duración en segundos y pausa mínima entre disparos
-const GLITCH = { chapter: 0.7, work: 0.35, seconds: 0.5, cooldown: 3 };
+const GLITCH = { chapter: 1, work: 0.6, seconds: 0.55, cooldown: 2 };
 let glitchReadyAt = 0;
 function fireGlitch(power) {
   const now = performance.now() / 1000;
