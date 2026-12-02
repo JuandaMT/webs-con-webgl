@@ -70,6 +70,15 @@ const ptr = { x: 0, y: 0, tx: 0, ty: 0, last: -10 };
 const tilt = { x: 0, y: 0, tx: 0, ty: 0 };
 let kick = 0;
 let glitch = 0;
+// Ajustes del glitch: intensidad (0..1), duración en segundos y pausa mínima entre disparos
+const GLITCH = { chapter: 0.7, work: 0.35, seconds: 0.5, cooldown: 3 };
+let glitchReadyAt = 0;
+function fireGlitch(power) {
+  const now = performance.now() / 1000;
+  if (state.reduce || now < glitchReadyAt) return;
+  glitch = Math.max(glitch, power);
+  glitchReadyAt = now + GLITCH.cooldown;
+}
 
 function toScene(clientX, clientY) {
   const h = innerHeight;
@@ -150,7 +159,7 @@ function updateWork() {
     const d = Math.abs(c.offsetLeft + c.offsetWidth / 2 - center);
     if (d < bd) { bd = d; best = i; }
   });
-  if (best !== workIdx) { workIdx = best; glitch = state.reduce ? 0 : 1; }
+  if (best !== workIdx) { workIdx = best; fireGlitch(GLITCH.work); }
   $$('i', dots).forEach((d, i) => d.classList.toggle('on', i === workIdx));
 }
 works.addEventListener('scroll', updateWork, { passive: true });
@@ -292,8 +301,8 @@ function frame() {
   const target = chapterTarget();
   chapter += (target - chapter) * Math.min(1, dt * 7);
   const r = Math.round(chapter);
-  if (r !== lastRound) { if (!state.reduce && state.entered) glitch = 1; lastRound = r; }
-  glitch = state.reduce ? 0 : Math.max(0, glitch - dt * 2.5);
+  if (r !== lastRound) { if (state.entered) fireGlitch(GLITCH.chapter); lastRound = r; }
+  glitch = state.reduce ? 0 : Math.max(0, glitch - dt * (1 / GLITCH.seconds));
 
   // puntero: si está inactivo, el ojo deambula solo
   const idle = now - ptr.last > 3;

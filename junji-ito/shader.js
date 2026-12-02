@@ -329,11 +329,11 @@ vec2 scene(int id, vec2 p){
 void main(){
   vec2 p = (gl_FragCoord.xy - 0.5 * uRes) / (0.5 * uRes.y);
 
-  // Glitch: el susto al pasar la página
+  // Glitch: el susto al pasar la página (pocas filas, pocos cambios por segundo)
   if (uGlitch > 0.001){
     float row = floor(gl_FragCoord.y / (uRes.y / 28.0));
-    float t = floor(uTime * 24.0);
-    if (hash(vec2(row, t)) > 0.55) p.x += (hash(vec2(row, t + 9.0)) - 0.5) * uGlitch * 0.8;
+    float t = floor(uTime * 12.0);
+    if (hash(vec2(row, t)) > 0.72) p.x += (hash(vec2(row, t + 9.0)) - 0.5) * uGlitch * 0.45;
   }
 
   int i = int(floor(uChapter));
