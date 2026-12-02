@@ -136,6 +136,22 @@ const PRESETS = {
     ['roundmirror', 1.45, 2.97, 2.45, 3.0, 0, 'Espejo Ø 100', 1.0, { z: 0.9 }],
     // de vez en cuando: juegos de mesa en la balda alta de la entrada
     ['wallshelf', 0.78, 2.75, 2.92, 3.0, 0, 'Balda alta (juegos de mesa)', 0.035, { z: 2.0, games: true, gamesAt: 0.15 }]] },
+  O: { name: 'O · N con el espejo junto a la puerta', proj: { z: 2.09, shelf: true }, list: [
+    ['rug', 1.05, 1.66, 2.3, 2.4], ['bed', 0.92, 0, 2.92, 1.55, 0],
+    // noche + vestir: cómoda de 6 cajones junto a la cama (lámpara y cargador) con la barra encima
+    ['drawers', 2.52, 1.55, 2.92, 2.95, 270, 'Cómoda 6 cajones', 0.72, { cols: 3, rows: 2, nightKit: true }],
+    ['rail', 2.42, 1.95, 2.92, 2.95, 270, 'Barra de ropa', 1.0, { z: 0.85 }],
+    // ocio: balda alta del cabecero con el proyector y la Xbox
+    ['wallshelf', 2.67, 0.1, 2.92, 2.75, 270, 'Balda alta (proyector y Xbox)', 0.035, { z: 2.0 }],
+    ['xbox', 2.75, 1.06, 2.9, 1.335, 270, 'Xbox Series S', 0.065, { z: 2.035 }],
+    // salida: ganchos (moto y gym) sobre una balda larga con casco, llaves y perfumes; papelera debajo; espejo encima
+    ['entry', 1.82, 2.85, 2.44, 3.0, 0, 'Ganchos moto y gym', 1.9, { hooksOnly: true, flip: true }],
+    ['shoerack', 0.78, 2.67, 1.58, 3.0, 0, 'Zapatero'],
+    ['bin', 2.06, 2.7, 2.33, 2.97, 0],
+    ['wallshelf', 0.78, 2.72, 2.4, 3.0, 0, 'Balda: casco, llaves y perfumes', 0.035, { z: 0.85, keys: true, moto: true, flip: true }],
+    ['roundmirror', 0.83, 2.97, 1.83, 3.0, 0, 'Espejo Ø 100', 1.0, { z: 0.9 }],
+    // de vez en cuando: juegos de mesa en la balda alta de la entrada
+    ['wallshelf', 0.78, 2.75, 2.92, 3.0, 0, 'Balda alta (juegos de mesa)', 0.035, { z: 2.0, games: true, gamesAt: 0.15 }]] },
 };
 function makePreset(key) {
   let id = 1;
@@ -1005,16 +1021,18 @@ function furniture3D(it) {
     const sd = d, led = new THREE.MeshBasicMaterial({ color: '#ffd9a0' });
     gp.add(box(w, 0.035, sd, M('#c9a46a'), 0, 0.0175, 0));
     gp.add(box(w - 0.06, 0.01, 0.015, led, 0, -0.01, -sd / 2 + 0.03, false));
-    const px = it.moto ? -w / 2 + 1.07 : -w / 2 + 0.15;
+    const L = (c) => (it.flip ? w / 2 - c : -w / 2 + c);   // distancia c desde el extremo de los ganchos
+    const px = it.moto ? L(1.07) : -w / 2 + 0.15;
     const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.035, 0.08, 14), M('#a9a9a4')); pot.position.set(px, 0.075, 0); gp.add(pot);
     const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.09, 12, 10), M('#3f7d4a')); leaf.position.set(px, 0.175, 0); leaf.scale.y = 0.8; gp.add(leaf);
     if (!it.moto) gp.add(box(0.2, 0.12, 0.16, M('#b3a58e'), -w / 2 + 0.42, 0.095, 0));
-    const bx0 = it.moto ? -w / 2 + 1.27 : -w / 2 + 0.66;
-    [0, 1, 2].forEach((k) => gp.add(box(0.045, 0.1 + k * 0.02, 0.045, M(['#1b1d22', '#6b5a3d', '#2b3340'][k]), bx0 + k * 0.07, 0.085 + k * 0.01, 0)));
+    const bx0 = it.moto ? L(1.27) : -w / 2 + 0.66, bdir = it.moto && it.flip ? -1 : 1;
+    [0, 1, 2].forEach((k) => gp.add(box(0.045, 0.1 + k * 0.02, 0.045, M(['#1b1d22', '#6b5a3d', '#2b3340'][k]), bx0 + bdir * k * 0.07, 0.085 + k * 0.01, 0)));
     if (it.moto) {    // casco y guantes en la balda, bajo los ganchos
-      const hel = new THREE.Mesh(new THREE.SphereGeometry(0.125, 20, 16), M('#16181b', { roughness: 0.3, metalness: 0.2 })); hel.scale.set(1, 0.95, 1.05); hel.position.set(-w / 2 + 0.55, 0.035 + 0.12, 0.01); hel.castShadow = true; gp.add(hel);
-      gp.add(box(0.13, 0.05, 0.02, M('#3d4a5a', { roughness: 0.15 }), -w / 2 + 0.55, 0.035 + 0.13, -0.12, false));
-      gp.add(box(0.1, 0.03, 0.16, M('#2b2e35'), -w / 2 + 0.28, 0.05, 0)); gp.add(box(0.1, 0.03, 0.16, M('#2b2e35'), -w / 2 + 0.3, 0.08, 0.01));
+      const hc = it.flip ? 0.5 : 0.55, gc = it.flip ? 0.25 : 0.28;
+      const hel = new THREE.Mesh(new THREE.SphereGeometry(0.125, 20, 16), M('#16181b', { roughness: 0.3, metalness: 0.2 })); hel.scale.set(1, 0.95, 1.05); hel.position.set(L(hc), 0.035 + 0.12, 0.01); hel.castShadow = true; gp.add(hel);
+      gp.add(box(0.13, 0.05, 0.02, M('#3d4a5a', { roughness: 0.15 }), L(hc), 0.035 + 0.13, -0.12, false));
+      gp.add(box(0.1, 0.03, 0.16, M('#2b2e35'), L(gc), 0.05, 0)); gp.add(box(0.1, 0.03, 0.16, M('#2b2e35'), L(gc + 0.02), 0.08, 0.01));
     }
     if (it.games) {   // juegos de mesa: dos cajas apiladas y dos libros de pie
       const gx = it.gamesAt ?? 0.1;
@@ -1022,7 +1040,7 @@ function furniture3D(it) {
       [['#d7a640', 0], ['#4f6b45', 0.045]].forEach(([c, dx]) => gp.add(box(0.035, 0.24, Math.min(0.17, sd - 0.03), M(c), gx + 0.24 + dx, 0.035 + 0.12, 0)));
     }
     if (it.keys) {    // bandeja de llaves
-      const kx = it.moto ? -w / 2 + 0.82 : w / 2 - 0.2;
+      const kx = it.moto ? (it.flip ? w / 2 - 0.8 : -w / 2 + 0.82) : w / 2 - 0.2;
       gp.add(box(0.16, 0.015, 0.1, M('#7a5a3a'), kx, 0.043, 0));
       gp.add(box(0.05, 0.006, 0.025, M('#b9bcc2', { metalness: 0.7 }), kx, 0.054, 0));
     }
@@ -1040,7 +1058,7 @@ function furniture3D(it) {
       [-1, 1].forEach((sg) => gp.add(box(0.025, 0.43, d - 0.02, blk, sg * (w / 2 - 0.02), 0.215, 0)));
     }
     gp.add(box(w - 0.02, 0.03, 0.02, blk, 0, 1.65, d / 2 - 0.01, false));
-    const hx = [-0.22, -0.07, 0.08, 0.23].map((f) => f * w / 0.62);
+    const hx = [-0.22, -0.07, 0.08, 0.23].map((f) => (it.flip ? -f : f) * w / 0.62);
     hx.forEach((x) => { const pg = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.07, 8), blk); pg.rotation.x = Math.PI / 2; pg.position.set(x, 1.65, d / 2 - 0.05); gp.add(pg); });
     gp.add(box(0.16, 0.62, 0.12, M('#22252b'), hx[0], 1.32, d / 2 - 0.09));           // chaqueta de moto
     gp.add(box(0.13, 0.42, 0.14, M('#4a5a72'), hx[1], 1.4, d / 2 - 0.1));             // mochila del gym
