@@ -78,15 +78,13 @@ const PRESETS = {
     ['wallshelf', 2.67, 0.1, 2.92, 2.9, 270, 'Balda del cabecero', 0.04, { z: 1.95 }],
     ['floatnight', 2.62, 1.6, 2.92, 2.0, 270, 'Mesita flotante', 0.2, { z: 0.45 }], ['bin', 2.64, 1.67, 2.9, 1.93, 0],
     ['roundmirror', 0.89, 2.97, 1.89, 3.0, 0, 'Espejo Ø 100', 1.0, { z: 0.87 }]] },
-  J: { name: 'J · Cómoda en L con tus piezas', proj: { z: 2.05, shelf: true }, list: [
-    ['rug', 1.05, 1.66, 2.3, 2.38], ['bed', 0.92, 0, 2.92, 1.55, 0], ['longhang', 0.78, 2.5, 1.6, 3.0, 0],
-    ['wallshelf', 1.6, 2.7, 2.15, 3.0, 0, 'Balda bajo el espejo', 0.04, { z: 0.8 }],
-    ['drawers', 2.15, 2.55, 2.92, 3.0, 0, 'Cómoda en L (esquina)'],
-    ['drawers', 2.47, 1.55, 2.92, 2.55, 270, 'Cómoda en L (junto a la cama)', 0.8, { asNight: true }],
+  J: { name: 'J · Ropa en L con tus piezas', proj: { z: 2.05, shelf: true }, list: [
+    ['rug', 1.05, 1.66, 2.3, 2.38], ['bed', 0.92, 0, 2.92, 1.55, 0], ['drawers', 0.78, 2.55, 2.0, 3.0, 0],
+    ['longhang', 2.0, 2.5, 2.92, 3.0, 0], ['rack', 2.42, 2.02, 2.92, 2.5, 270, 'Barra rincón', 2.0],
     ['wallshelf', 0.78, 2.75, 2.92, 3.0, 0, 'Balda alta', 0.04, { z: 2.05 }],
     ['wallshelf', 2.67, 0.1, 2.92, 2.0, 270, 'Balda del cabecero', 0.04, { z: 1.95 }],
-    ['bin', 1.68, 2.68, 1.95, 2.95, 0],
-    ['roundmirror', 1.65, 2.97, 2.65, 3.0, 0, 'Espejo Ø 100', 1.0, { z: 0.87 }]] },
+    ['floatnight', 2.62, 1.6, 2.92, 2.0, 270, 'Mesita flotante', 0.2, { z: 0.45 }], ['bin', 2.64, 1.67, 2.9, 1.93, 0],
+    ['roundmirror', 0.89, 2.97, 1.89, 3.0, 0, 'Espejo Ø 100', 1.0, { z: 0.87 }]] },
   K: { name: 'K · Cómoda junto a la cama, espejo encima', proj: { z: 2.09, shelf: true }, list: [
     ['rug', 1.05, 1.66, 2.3, 2.38], ['bed', 0.92, 0, 2.92, 1.55, 0],
     ['longhang', 0.78, 2.5, 1.98, 3.0, 0],
