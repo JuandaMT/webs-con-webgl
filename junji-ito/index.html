@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Junji Ito · Espiral</title>
+  <meta name="description" content="Un descenso en scroll por la vida y la obra de Junji Ito, dibujado en tiempo real con WebGL. Proyecto de fans.">
+  <meta name="theme-color" content="#EFE6D2">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Shippori+Mincho+B1:wght@600;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="locked">
+  <canvas id="gl" aria-hidden="true"></canvas>
+
+  <!-- Aviso de entrada (también sirve de gesto para pedir el giroscopio) -->
+  <div id="gate" role="dialog" aria-modal="true" aria-labelledby="gate-title">
+    <div class="gate-box panel">
+      <p class="kicker">Proyecto de fans</p>
+      <h1 id="gate-title">Junji&nbsp;Ito</h1>
+      <p class="gate-sub">La vida de un dibujante de terror, contada en espiral.</p>
+      <p class="warn"><strong>Aviso:</strong> imágenes inquietantes, movimiento intenso y breves destellos de glitch. Puedes reducir los efectos en cualquier momento.</p>
+      <div class="gate-actions">
+        <button id="enter" class="btn btn-primary" type="button">Entrar</button>
+        <button id="enter-tilt" class="btn" type="button" hidden>Entrar con inclinación</button>
+        <button id="enter-calm" class="btn btn-quiet" type="button">Entrar sin efectos</button>
+      </div>
+    </div>
+  </div>
+
+  <header id="bar">
+    <span id="bar-label" aria-live="polite">Umbral</span>
+    <span class="bar-buttons">
+      <button id="tilt" class="chip" type="button" aria-pressed="false" hidden>Inclinación</button>
+      <button id="motion" class="chip" type="button" aria-pressed="false" aria-label="Reducir efectos y movimiento" title="Reducir efectos">Calma</button>
+    </span>
+  </header>
+  <div id="progress" aria-hidden="true"><i></i></div>
+
+  <main>
+    <!-- 0 · Umbral -->
+    <section class="chapter c0" data-chapter data-title="Umbral">
+      <div class="panel hero reveal">
+        <p class="kicker">Mangaka · Japón</p>
+        <h2 class="hero-title">Hay cosas que no deberías mirar fijamente.</h2>
+        <p>Junji Ito. Dibujante de manga de terror.</p>
+        <p class="scroll-hint" aria-hidden="true">Desliza para entrar ↓</p>
+      </div>
+    </section>
+
+    <!-- 1 · Gifu -->
+    <section class="chapter c1" data-chapter data-title="Gifu, 1963">
+      <article class="panel reveal">
+        <p class="kicker">01 · Gifu, 1963</p>
+        <h2>Todo empieza en una casa normal.</h2>
+        <p>Junji Ito nace el 31 de julio de 1963 en la prefectura de Gifu, en el centro de Japón. De niño le fascinan los dibujos de su hermana mayor y el manga de terror que llega a sus manos.</p>
+        <p class="fact"><b>Dato</b> Su gran referente temprano es Kazuo Umezu.</p>
+      </article>
+    </section>
+
+    <!-- 2 · Técnico dental -->
+    <section class="chapter c2" data-chapter data-title="El técnico dental">
+      <article class="panel reveal">
+        <p class="kicker">02 · El técnico dental</p>
+        <h2>Dibujaba mientras trabajaba con dientes.</h2>
+        <p>Tras el instituto se forma como técnico dental. Esa mirada anatómica y detallista, casi clínica, se nota después en cómo dibuja cuerpos y rostros.</p>
+        <p class="fact"><b>Dato</b> Línea fina y sombreado de rayas: la oscuridad se construye trazo a trazo.</p>
+      </article>
+    </section>
+
+    <!-- 3 · Tomie -->
+    <section class="chapter c3" data-chapter data-title="Tomie">
+      <article class="panel reveal">
+        <p class="kicker">03 · Tomie · 1987</p>
+        <h2>Una chica que no muere, que se multiplica.</h2>
+        <p>Con <i>Tomie</i> aparece su primera criatura icónica: una joven bella, imposible de destruir, que fascina y enloquece a quienes la rodean. Cada vez que la matan, vuelve.</p>
+        <p class="fact"><b>Dato</b> El primer volumen sale en 1987. Toca la pantalla o inclina el móvil: los ojos te siguen.</p>
+      </article>
+    </section>
+
+    <!-- 4 · Obras -->
+    <section class="chapter c4" data-chapter data-title="Las grandes obras">
+      <div class="panel reveal head">
+        <p class="kicker">04 · Las grandes obras</p>
+        <h2>Cada obra, una pesadilla distinta.</h2>
+      </div>
+      <div class="carousel-wrap reveal">
+        <div id="works" class="carousel" tabindex="0" role="region" aria-label="Obras de Junji Ito, desliza en horizontal">
+          <article class="panel work" data-work="0">
+            <p class="kicker">Tomie · 1987</p>
+            <h3>La mujer que no puede morir</h3>
+            <p class="hint">Toca o inclina: los ojos te siguen.</p>
+          </article>
+          <article class="panel work" data-work="1">
+            <p class="kicker">Uzumaki · 1998–1999</p>
+            <h3>Un pueblo obsesionado con las espirales</h3>
+            <p class="hint">Mueve el dedo: el mundo se retuerce.</p>
+          </article>
+          <article class="panel work" data-work="2">
+            <p class="kicker">Gyo</p>
+            <h3>Peces con patas invaden la costa</h3>
+            <p class="hint">Nadan por la pantalla.</p>
+          </article>
+          <article class="panel work" data-work="3">
+            <p class="kicker">Soichi</p>
+            <h3>Un niño cuya maldad parece sobrenatural</h3>
+            <p class="hint">La tinta gotea. Toca y se forma un charco.</p>
+          </article>
+          <article class="panel work" data-work="4">
+            <p class="kicker">Remina</p>
+            <h3>Un planeta se acerca y lo devora todo</h3>
+            <p class="hint">Inspirada en los mitos de Cthulhu de Lovecraft. El ojo te mira.</p>
+          </article>
+          <article class="panel work" data-work="5">
+            <p class="kicker">Fragmentos de horror</p>
+            <h3>Cuentos cortos de terror cotidiano</h3>
+            <p class="hint">Viñetas que tiemblan.</p>
+          </article>
+        </div>
+        <div id="dots" class="dots" aria-hidden="true"></div>
+      </div>
+    </section>
+
+    <!-- 5 · Método -->
+    <section class="chapter c5" data-chapter data-title="Su método">
+      <div class="panel reveal head">
+        <p class="kicker">05 · Su método</p>
+        <h2>El miedo está en la línea.</h2>
+      </div>
+      <ol class="steps">
+        <li class="panel step"><b>1 · Línea fina</b> Trazo de tinta limpio, casi quirúrgico.</li>
+        <li class="panel step"><b>2 · Sombreado de rayas</b> La oscuridad se construye línea a línea.</li>
+        <li class="panel step"><b>3 · El giro de página</b> El susto se esconde al pasar la página.</li>
+        <li class="panel step"><b>4 · Lo cotidiano deformado</b> Un pueblo, un aula o un pez se vuelven obsesión.</li>
+      </ol>
+      <div class="draw-wrap">
+        <div id="draw" class="draw" role="application" aria-label="Zona de dibujo: dibuja con el dedo o el ratón y el trazo se rellena de rayas">
+          <span class="draw-hint">Dibuja aquí con el dedo</span>
+        </div>
+        <button id="clear" class="chip" type="button">Borrar</button>
+      </div>
+    </section>
+
+    <!-- 6 · Legado -->
+    <section class="chapter c6" data-chapter data-title="Legado">
+      <article class="panel reveal">
+        <p class="kicker">06 · Legado</p>
+        <h2>Ya no hay manera de dejar de verlo.</h2>
+        <p>Sus historias han saltado a la animación con <i>Junji Ito Collection</i> (2018) y <i>Junji Ito Maniac: Japanese Tales of the Macabre</i> (Netflix, enero de 2023). Adult Swim anunció en 2019 una adaptación en anime de <i>Uzumaki</i>. Ha recibido premios Eisner y su nombre es hoy referencia del terror en el manga.</p>
+        <p class="fact"><b>Dato</b> Toca la pantalla: la espiral gira más rápido.</p>
+      </article>
+      <footer class="panel credits reveal">
+        <p class="kicker">Créditos</p>
+        <p>Proyecto de fans, sin ánimo de lucro. Los dibujos de esta web son recreaciones generativas inspiradas en su estilo; no reproducen páginas de Junji Ito. Todos los derechos de su obra pertenecen a su autor y a sus editoriales.</p>
+        <p class="sources">Fuentes:
+          <a href="https://en.wikipedia.org/wiki/Junji_Ito" rel="noopener" target="_blank">Wikipedia</a> ·
+          <a href="https://www.mentalfloss.com/entertainment/comics/junji-ito-horror-manga-facts" rel="noopener" target="_blank">Mental Floss</a> ·
+          <a href="https://www.animenewsnetwork.com/feature/2019-09-06/junji-ito-the-man-behind-the-horror/.150819" rel="noopener" target="_blank">Anime News Network</a>
+        </p>
+      </footer>
+    </section>
+  </main>
+
+  <script type="module" src="main.js"></script>
+</body>
+</html>
