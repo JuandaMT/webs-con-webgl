@@ -95,8 +95,9 @@ const PRESETS = {
     ['roundmirror', 2.89, 1.775, 2.92, 2.775, 270, 'Espejo Ø 100', 1.0, { z: 0.87 }]] },
   L: { name: 'L · Perchero sobre la cómoda y espejo con balda', proj: { z: 2.2, shelf: true }, list: [
     ['rug', 1.05, 1.66, 2.3, 2.38], ['bed', 0.92, 0, 2.92, 1.55, 0],
-    ['wallrack', 2.47, 1.55, 2.92, 3.0, 270, 'Perchero + cómoda', 1.95, { asNight: true }],
-    ['wallshelf', 2.67, 0.1, 2.92, 1.55, 270, 'Balda del cabecero', 0.04, { z: 2.1 }],
+    ['wallrack', 2.47, 1.55, 2.92, 3.0, 270, 'Perchero + cómoda', 1.95, { asNight: true, noTop: true }],
+    ['wallshelf', 0.78, 2.75, 2.92, 3.0, 0, 'Balda continua (entrada)', 0.04, { z: 2.1 }],
+    ['wallshelf', 2.67, 0.1, 2.92, 2.75, 270, 'Balda continua (cabecero)', 0.04, { z: 2.1 }],
     ['wallshelf', 0.85, 2.7, 2.4, 3.0, 0, 'Balda de madera', 0.04, { z: 0.8 }],
     ['bin', 0.9, 2.68, 1.17, 2.95, 0],
     ['roundmirror', 1.12, 2.97, 2.12, 3.0, 0, 'Espejo Ø 100', 1.0, { z: 0.87 }]] },
@@ -870,8 +871,7 @@ function furniture3D(it) {
     gp.add(box(w - 0.04, 0.01, 0.015, led, 0, 0.03, -d / 2 + 0.02, false));          // luz bajo la cómoda
     // balda alta con luz
     const sd = Math.min(d - 0.05, 0.26), sz = d / 2 - sd / 2;
-    gp.add(box(w, 0.035, sd, wd, 0, h, sz));
-    gp.add(box(w - 0.06, 0.01, 0.015, led, 0, h - 0.03, sz - sd / 2 + 0.03, false));
+    if (!it.noTop) { gp.add(box(w, 0.035, sd, wd, 0, h, sz)); gp.add(box(w - 0.06, 0.01, 0.015, led, 0, h - 0.03, sz - sd / 2 + 0.03, false)); }
     // barras sujetas a la pared
     const rz = d / 2 - 0.13, half = (w - 0.1) / 2;
     [-1, 1].forEach((sg) => {
@@ -882,11 +882,13 @@ function furniture3D(it) {
       const n = Math.floor(rl / 0.1);
       for (let k = 0; k < n; k++) gp.add(box(0.36, 0.7 + (k % 3) * 0.05, 0.03, M(pal[(k + (sg > 0 ? 3 : 0)) % pal.length]), sg * (0.1 + 0.05 + k * 0.1) - sg * 0.03, 1.66 - 0.36 - (k % 3) * 0.02, rz - 0.01 - (k % 2) * 0.012));
     });
-    // detalles en la balda
-    const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.035, 0.08, 14), M('#a9a9a4')); pot.position.set(-w / 2 + 0.2, h + 0.06, sz); gp.add(pot);
-    const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.09, 12, 10), M('#3f7d4a')); leaf.position.set(-w / 2 + 0.2, h + 0.16, sz); leaf.scale.y = 0.8; gp.add(leaf);
-    [0, 1, 2].forEach((k) => gp.add(box(0.045, 0.1 + k * 0.02, 0.045, M(['#1b1d22', '#6b5a3d', '#2b3340'][k]), w / 2 - 0.5 + k * 0.07, h + 0.07 + k * 0.01, sz)));
-    gp.add(box(0.2, 0.12, 0.16, M('#b3a58e'), w / 2 - 0.15, h + 0.08, sz));
+    if (!it.noTop) {
+  // detalles en la balda
+      const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.035, 0.08, 14), M('#a9a9a4')); pot.position.set(-w / 2 + 0.2, h + 0.06, sz); gp.add(pot);
+      const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.09, 12, 10), M('#3f7d4a')); leaf.position.set(-w / 2 + 0.2, h + 0.16, sz); leaf.scale.y = 0.8; gp.add(leaf);
+      [0, 1, 2].forEach((k) => gp.add(box(0.045, 0.1 + k * 0.02, 0.045, M(['#1b1d22', '#6b5a3d', '#2b3340'][k]), w / 2 - 0.5 + k * 0.07, h + 0.07 + k * 0.01, sz)));
+      gp.add(box(0.2, 0.12, 0.16, M('#b3a58e'), w / 2 - 0.15, h + 0.08, sz));
+    }
     if (it.asNight) {   // hace de mesilla junto a la cama
       gp.add(box(0.15, 0.01, 0.07, M('#15171a'), w / 2 - 0.22, bh + 0.03, -d / 2 + 0.12));
       const cd = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.07, 18), M('#f1efe9')); cd.position.set(w / 2 - 0.42, bh + 0.035, -d / 2 + 0.12); gp.add(cd);
