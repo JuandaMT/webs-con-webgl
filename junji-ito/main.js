@@ -26,6 +26,7 @@ function compile(type, src) {
 }
 
 let prog = null;
+let imgTex = null;
 const U = {};
 if (gl) {
   try {
@@ -36,15 +37,48 @@ if (gl) {
     if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
     gl.useProgram(prog);
     gl.bindVertexArray(gl.createVertexArray());
-    ['uRes', 'uTime', 'uSpin', 'uChapter', 'uWork', 'uIntro', 'uGlitch', 'uPtr', 'uTilt', 'uAccent', 'uTrail']
+    ['uRes', 'uTime', 'uSpin', 'uChapter', 'uWork', 'uIntro', 'uGlitch', 'uPtr', 'uTilt', 'uAccent', 'uTrail', 'uImg']
       .forEach((n) => (U[n] = gl.getUniformLocation(prog, n)));
     gl.uniform3f(U.uAccent, 0.702, 0.071, 0.106); // #B3121B
+    gl.uniform1i(U.uImg, 0);
+    // Atlas de imágenes de obras: empieza vacío (alfa 0) y se rellena según carguen los archivos
+    imgTex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, imgTex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
   } catch (err) {
     console.error('Shader:', err);
     prog = null;
   }
 }
 if (!gl || !prog) root.classList.add('no-gl');
+
+// ---------------------------------------------------------------- imágenes de las obras
+// Archivos img/work-0..5 (.jpg, .png o .webp), cuadrados o recortados a cuadrado. Si falta alguno,
+// esa obra sigue con su escena procedural.
+const TILE = 512;
+const atlas = document.createElement('canvas');
+atlas.width = TILE * 3; atlas.height = TILE * 2;
+const actx = atlas.getContext('2d');
+function loadWorkImage(i, exts = ['png', 'jpg', 'webp']) {
+  if (!exts.length) return;
+  const img = new Image();
+  img.onload = () => {
+    const s = Math.min(img.width, img.height);
+    const sx = (img.width - s) / 2, sy = (img.height - s) / 2;
+    actx.drawImage(img, sx, sy, s, s, (i % 3) * TILE, Math.floor(i / 3) * TILE, TILE, TILE);
+    if (gl && imgTex) {
+      gl.bindTexture(gl.TEXTURE_2D, imgTex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, atlas);
+    }
+  };
+  img.onerror = () => loadWorkImage(i, exts.slice(1));
+  img.src = `img/work-${i}.${exts[0]}`;
+}
+if (gl) for (let i = 0; i < 6; i++) loadWorkImage(i);
 
 // ---------------------------------------------------------------- capítulos y scroll
 const sections = $$('[data-chapter]');

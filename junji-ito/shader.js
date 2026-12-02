@@ -22,7 +22,8 @@ uniform float uGlitch;   // 0..1 intensidad del "giro de página"
 uniform vec2  uPtr;      // puntero en espacio de escena (y en -1..1)
 uniform vec2  uTilt;     // inclinación (-1..1)
 uniform vec3  uAccent;   // color de acento (rojo sangre por defecto)
-uniform vec3  uTrail[40];// trazo del usuario: xy = posición, z = edad (s) o -1 si no vale
+uniform vec3  uTrail[40];
+uniform sampler2D uImg;  // atlas 3x2 con las imágenes de las obras (alfa 0 si falta)// trazo del usuario: xy = posición, z = edad (s) o -1 si no vale
 
 const vec3 PAPER = vec3(0.937, 0.902, 0.824);
 const vec3 INK   = vec3(0.043, 0.043, 0.047);
@@ -272,8 +273,36 @@ vec2 works(vec2 p, int w){
   return vec2(max(frame, inner * motif), 0.0);
 }
 
+// Imagen de la obra dentro de un marco: rayas lejos del dedo, tonos reales cerca,
+// y la imagen se retuerce en espiral alrededor del toque.
 vec2 s4(vec2 p, float cc){
-  return works(p, int(floor(uWork + 0.5)));
+  int w = int(floor(uWork + 0.5));
+  vec2 base = works(p, w);
+  vec2 tile = vec2(mod(float(w), 3.0), floor(float(w) / 3.0));
+  float present = textureLod(uImg, (tile + 0.5) / vec2(3.0, 2.0), 0.0).a;
+  if (present < 0.5) return base;
+
+  vec2 c = vec2(0.0, 0.02);
+  float half_ = 0.42;
+  vec2 q = (p - c) / half_;
+  vec2 pq = (uPtr - c) / half_;
+  float d = length(p - uPtr);
+  vec2 qs = rot(1.3 * exp(-d * 3.5)) * (q - pq) + pq;      // torsión hacia el dedo
+  vec2 uvt = clamp(vec2(qs.x * 0.5 + 0.5, 0.5 - qs.y * 0.5), 0.004, 0.996);
+  vec4 t = textureLod(uImg, (tile + uvt) / vec2(3.0, 2.0), 0.0);
+  float gray = dot(t.rgb, vec3(0.299, 0.587, 0.114));
+  float dark = 1.0 - gray;
+  float reveal = smoothstep(0.55, 0.05, d);
+  float hat = max(step(0.82, dark), max(hatch(p, 0.7, 70.0, (dark - 0.15) * 1.3),
+                                         hatch(p, -0.7, 70.0, (dark - 0.5) * 2.0)));
+  float tone = mix(hat, dark, reveal);
+  float red = clamp((t.r - max(t.g, t.b)) * 3.0, 0.0, 1.0) * mix(0.6, 1.0, reveal);
+
+  float inside = step(abs(q.x), 1.0) * step(abs(q.y), 1.0);
+  float frame = 1.0 - smoothstep(0.0, 0.025, abs(max(abs(q.x), abs(q.y)) - 1.03));
+  float ink = mix(base.x, tone, inside);
+  float redOut = mix(base.y, red, inside);
+  return vec2(max(ink, frame), redOut * (1.0 - frame));
 }
 
 // 5 · Método: dibuja con el dedo y el trazo se rellena solo de rayas
