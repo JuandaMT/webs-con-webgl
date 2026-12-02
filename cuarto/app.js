@@ -31,6 +31,7 @@ const TYPES = {
   roundmirror:{ name: 'Espejo redondo', w: 1.0, d: 0.03, h: 1.0, z: 0.87, col: '#9fc3e6' },
   rail:       { name: 'Barra de pared', w: 1.0, d: 0.5, h: 1.0, z: 0.85, col: '#cfc8bb' },
   entry:      { name: 'Banco y ganchos', w: 0.62, d: 0.35, h: 1.9, col: '#a98a62' },
+  shoerack:   { name: 'Zapatero', w: 0.8, d: 0.33, h: 0.5, col: '#8a6a47' },
   xbox:       { name: 'Xbox Series S', w: 0.275, d: 0.151, h: 0.065, z: 2.035, col: '#f1efe9' },
   mirror:     { name: 'Espejo',      w: 0.5,  d: 0.04, h: 1.7, col: '#9fc3e6' },
   rug:        { name: 'Alfombra',    w: 1.5,  d: 0.72, h: 0.02, col: '#b9b3a6' },
@@ -115,6 +116,22 @@ const PRESETS = {
     // salida: ganchos (moto y gym) sobre una balda larga con casco, llaves y perfumes; papelera debajo; espejo encima
     ['entry', 0.78, 2.85, 1.4, 3.0, 0, 'Ganchos moto y gym', 1.9, { hooksOnly: true }],
     ['bin', 0.95, 2.7, 1.22, 2.97, 0],
+    ['wallshelf', 0.78, 2.72, 2.4, 3.0, 0, 'Balda: casco, llaves y perfumes', 0.035, { z: 0.85, keys: true, moto: true }],
+    ['roundmirror', 1.45, 2.97, 2.45, 3.0, 0, 'Espejo Ø 100', 1.0, { z: 0.9 }],
+    // de vez en cuando: juegos de mesa en la balda alta de la entrada
+    ['wallshelf', 0.78, 2.75, 2.92, 3.0, 0, 'Balda alta (juegos de mesa)', 0.035, { z: 2.0, games: true, gamesAt: 0.15 }]] },
+  N: { name: 'N · M con zapatero', proj: { z: 2.09, shelf: true }, list: [
+    ['rug', 1.05, 1.66, 2.3, 2.4], ['bed', 0.92, 0, 2.92, 1.55, 0],
+    // noche + vestir: cómoda de 6 cajones junto a la cama (lámpara y cargador) con la barra encima
+    ['drawers', 2.52, 1.55, 2.92, 2.95, 270, 'Cómoda 6 cajones', 0.72, { cols: 3, rows: 2, nightKit: true }],
+    ['rail', 2.42, 1.95, 2.92, 2.95, 270, 'Barra de ropa', 1.0, { z: 0.85 }],
+    // ocio: balda alta del cabecero con el proyector y la Xbox
+    ['wallshelf', 2.67, 0.1, 2.92, 2.75, 270, 'Balda alta (proyector y Xbox)', 0.035, { z: 2.0 }],
+    ['xbox', 2.75, 1.06, 2.9, 1.335, 270, 'Xbox Series S', 0.065, { z: 2.035 }],
+    // salida: ganchos (moto y gym) sobre una balda larga con casco, llaves y perfumes; papelera debajo; espejo encima
+    ['entry', 0.78, 2.85, 1.4, 3.0, 0, 'Ganchos moto y gym', 1.9, { hooksOnly: true }],
+    ['shoerack', 0.78, 2.67, 1.58, 3.0, 0, 'Zapatero'],
+    ['bin', 2.06, 2.7, 2.33, 2.97, 0],
     ['wallshelf', 0.78, 2.72, 2.4, 3.0, 0, 'Balda: casco, llaves y perfumes', 0.035, { z: 0.85, keys: true, moto: true }],
     ['roundmirror', 1.45, 2.97, 2.45, 3.0, 0, 'Espejo Ø 100', 1.0, { z: 0.9 }],
     // de vez en cuando: juegos de mesa en la balda alta de la entrada
@@ -218,7 +235,7 @@ function imageGeom() {
 function analyze() {
   const { W, D, doorW } = S.room;
   const out = { overlaps: new Set(), gaps: [], list: [] };
-  const rects = S.items.filter((i) => i.type !== 'rug' && i.type !== 'bin' && !(i.z > 0.4)).map((it) => ({ it, r: rect(it) }));
+  const rects = S.items.filter((i) => i.type !== 'rug' && i.type !== 'bin' && !(i.z > 0.4) && !(i.type === 'entry' && i.hooksOnly)).map((it) => ({ it, r: rect(it) }));
   const walls = wallRects();
 
   // choques entre muebles / con la pared / puerta
@@ -526,6 +543,10 @@ function drawItem(it) {
     const cols = it.cols || 2;
     g.strokeStyle = 'rgba(0,0,0,.5)'; g.beginPath(); for (let k = 1; k < cols; k++) { const x = -w / 2 + (w * k) / cols; g.moveTo(x, -d / 2); g.lineTo(x, d / 2); } g.stroke();
     g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(-w / 2, -d / 2, w, 0.025);
+  } else if (it.type === 'shoerack') {
+    g.strokeStyle = 'rgba(0,0,0,.45)'; g.beginPath();
+    for (let x = -w / 2 + 0.1; x < w / 2 - 0.05; x += 0.095) { g.moveTo(x, -d / 2 + 0.04); g.lineTo(x, d / 2 - 0.04); }
+    g.stroke();
   } else if (it.type === 'entry') {
     g.strokeStyle = '#15171a'; g.lineWidth = 2 * lw; g.beginPath(); g.moveTo(-w / 2 + 0.03, d / 2 - 0.03); g.lineTo(w / 2 - 0.03, d / 2 - 0.03); g.stroke();
     g.fillStyle = '#15171a'; [-0.22, -0.07, 0.08, 0.23].forEach((f) => { g.beginPath(); g.arc((f * w) / 0.62, d / 2 - 0.07, 0.018, 0, 7); g.fill(); });
@@ -1030,6 +1051,14 @@ function furniture3D(it) {
     gp.add(box(0.14, 0.05, 0.02, M('#3d4a5a', { roughness: 0.15 }), -0.1, 0.467 + 0.13, -0.135, false));   // visera
     gp.add(box(0.1, 0.03, 0.16, M('#2b2e35'), 0.16, 0.482, -0.02)); gp.add(box(0.1, 0.03, 0.16, M('#2b2e35'), 0.18, 0.512, 0.02));   // guantes
     }
+  } else if (it.type === 'shoerack') {   // zapatero bajo abierto de 2 baldas
+    const wd = M('#8a6a47'), blk = M('#15171a', { roughness: 0.5, metalness: 0.3 });
+    [-1, 1].forEach((sg) => gp.add(box(0.02, h, d, blk, sg * (w / 2 - 0.01), h / 2, 0)));
+    const lv = [0.04, 0.26, h - 0.015];
+    lv.forEach((y) => gp.add(box(w - 0.04, 0.02, d - 0.02, wd, 0, y, 0)));
+    const pal = ['#f1efe9', '#2b2e35', '#7a6a58', '#d9d3c7', '#1e1f24', '#b05a4a', '#4a5a72', '#c9c5b8'];
+    const pairs = Math.floor((w - 0.06) / 0.19);
+    [0, 1].forEach((lvl) => { for (let k = 0; k < pairs; k++) [0, 1].forEach((j) => gp.add(box(0.085, 0.08, 0.27, M(pal[(k * 2 + lvl * 3 + it.id) % pal.length]), -w / 2 + 0.07 + k * 0.19 + j * 0.09, lv[lvl] + 0.05, -0.01))); });
   } else if (it.type === 'xbox') {
     gp.add(box(w, h, d, M('#f1efe9', { roughness: 0.5 }), 0, h / 2, 0));
     const vent = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.004, 24), M('#15171a')); vent.position.set(w / 2 - 0.07, h + 0.002, 0); gp.add(vent);
