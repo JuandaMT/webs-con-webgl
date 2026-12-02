@@ -1,6 +1,6 @@
 # Mi cuarto
 
-Diseñador del dormitorio: plano 2D editable (cama, armario, mesilla…), vista 3D y vista «desde la cama» con la pantalla de proyección en la pared del baño.
+Diseñador del dormitorio: plano 2D editable (cama, armario, mesilla…), vista 3D, vista «desde la cama» y vista realista (tonos ACES, reflejos de entorno, sol por la ventana, lámpara y LED encendidos, tres puntos de vista a la altura de los ojos) con la pantalla de proyección en la pared del baño.
 
 ## Ver en local
 ```

@@ -24,7 +24,7 @@ button.danger{color:#ff9d9d}
 .modebar button[aria-selected="true"]{background:var(--acc);color:#1b1407;border-color:var(--acc);font-weight:600}
 .views{flex:1;min-height:420px;display:grid;gap:10px;grid-template-columns:1fr}
 .views[data-mode="split"]{grid-template-columns:1fr 1fr}
-.views[data-mode="plan"] #glPane,.views[data-mode="3d"] #planPane,.views[data-mode="bed"] #planPane{display:none}
+.views[data-mode="plan"] #glPane,.views[data-mode="3d"] #planPane,.views[data-mode="bed"] #planPane,.views[data-mode="real"] #planPane{display:none}
 .pane{position:relative;background:#101216;border:1px solid var(--line);border-radius:12px;overflow:hidden;min-height:0}
 .pane canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
 .hint{position:absolute;left:10px;right:10px;bottom:8px;margin:0;font-size:11px;color:var(--mute);pointer-events:none;text-shadow:0 1px 2px #000}
@@ -75,3 +75,8 @@ label i{position:absolute;right:7px;bottom:7px;font-style:normal;font-size:11px;
   .views{min-height:60dvh}
   select{min-width:0}
 }
+
+.realviews{position:absolute;top:10px;left:10px;right:10px;display:flex;gap:6px;flex-wrap:wrap}
+.realviews button{background:rgba(20,22,26,.72);border-color:rgba(255,255,255,.18);border-radius:999px;padding:5px 12px;font-size:13px;backdrop-filter:blur(4px)}
+.realviews button[aria-pressed="true"]{background:var(--acc);color:#1b1407;border-color:var(--acc)}
+.realviews[hidden]{display:none}

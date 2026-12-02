@@ -6,7 +6,7 @@
 <meta name="robots" content="noindex">
 <title>Mi cuarto</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect x='6' y='6' width='52' height='52' rx='6' fill='%231c1f25' stroke='%23f0b35b' stroke-width='4'/><rect x='24' y='12' width='28' height='20' fill='%237d93ab'/><rect x='12' y='42' width='40' height='10' fill='%23d8d2c8'/></svg>">
-<link rel="stylesheet" href="style.css?v=5">
+<link rel="stylesheet" href="style.css?v=7">
 </head>
 <body>
 <header class="top">
@@ -48,6 +48,7 @@
       <button type="button" data-mode="split" role="tab" class="wide-only">Plano + 3D</button>
       <button type="button" data-mode="3d" role="tab">3D</button>
       <button type="button" data-mode="bed" role="tab">👁 Desde la cama</button>
+      <button type="button" data-mode="real" role="tab">✨ Realista</button>
     </div>
     <div class="views" id="views" data-mode="split">
       <div class="pane" id="planPane">
@@ -58,6 +59,11 @@
         <canvas id="gl"></canvas>
         <p class="hint" id="glHint">Arrastra para orbitar · rueda / pellizco para acercar</p>
         <p class="glnote" id="glNote" hidden></p>
+        <div class="realviews" id="realViews" hidden>
+          <button type="button" data-v="0">Desde la puerta</button>
+          <button type="button" data-v="1">Hacia el armario</button>
+          <button type="button" data-v="2">Hacia la pantalla</button>
+        </div>
       </div>
     </div>
   </section>
