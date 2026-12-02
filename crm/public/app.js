@@ -16,7 +16,7 @@ const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
 const today = () => new Date().toISOString().slice(0, 10);
-const money = (n) => n ? new Intl.NumberFormat('es', { style: 'currency', currency: CFG.currency, maximumFractionDigits: 0 }).format(n) : '—';
+const money = (n, zero) => (n || zero) ? new Intl.NumberFormat('es', { style: 'currency', currency: CFG.currency, maximumFractionDigits: 0 }).format(n || 0) : '—';
 const fdate = (d) => d ? new Date(d + 'T12:00:00').toLocaleDateString('es', { day: 'numeric', month: 'short' }) : '';
 const badge = (s) => `<span class="badge" style="background:var(--s-${s})">${SLABEL[s]}</span>`;
 const safeUrl = (u) => /^https?:\/\//i.test(u || '') ? u : '';
@@ -232,32 +232,32 @@ function waNumber(phone) {
 }
 
 /* ---------- avisos de acciones vencidas ---------- */
-const dueCount = () => {
-  const t = today(); let late = 0, now = 0;
-  data.clients.forEach((c) => { if (!['ganado', 'perdido'].includes(c.status) && c.nextDate) { if (c.nextDate < t) late++; else if (c.nextDate === t) now++; } });
-  return { late, now };
-};
+const dueCount = () => (typeof taskCounts === 'function' ? taskCounts() : { late: 0, now: 0, payLate: 0, renew: 0 });
+const dueText = (k) => [
+  k.late && (k.late === 1 ? '1 acción vencida' : `${k.late} acciones vencidas`), k.now && `${k.now} para hoy`,
+  k.payLate && (k.payLate === 1 ? '1 cobro vencido' : `${k.payLate} cobros vencidos`), k.renew && (k.renew === 1 ? '1 renovación' : `${k.renew} renovaciones`),
+].filter(Boolean).join(' · ');
 function updateBadge() {
-  const { late, now } = dueCount(), n = late + now;
-  document.querySelectorAll('.nb').forEach((b) => { b.hidden = !n; b.textContent = n; b.title = `${late} vencida${late === 1 ? '' : 's'} · ${now} para hoy`; });
+  const k = dueCount(), n = k.late + k.now + k.payLate + k.renew;
+  document.querySelectorAll('.nb').forEach((b) => { b.hidden = !n; b.textContent = n; b.title = dueText(k); });
 }
 let alerted = false;
 function maybeAlert() { // una vez al abrir; «Ver» o ✕ lo silencian el resto del día
   if (alerted) return; alerted = true;
-  const { late, now } = dueCount(); if (!late && !now) return;
+  const k = dueCount(); if (!(k.late + k.now + k.payLate + k.renew)) return;
   let seen = ''; try { seen = localStorage.getItem('crm_alert_day') || ''; } catch {}
   if (seen === today()) return;
-  $('#alert-text').textContent = '⏰ ' + [late && `${late} acción${late > 1 ? 'es' : ''} vencida${late > 1 ? 's' : ''}`, now && `${now} para hoy`].filter(Boolean).join(' · ');
+  $('#alert-text').textContent = '⏰ ' + dueText(k);
   $('#alert').hidden = false;
 }
 const closeAlert = () => { $('#alert').hidden = true; try { localStorage.setItem('crm_alert_day', today()); } catch {} };
-$('#alert-go').onclick = () => { closeAlert(); go('panel'); };
+$('#alert-go').onclick = () => { closeAlert(); go('hoy'); };
 $('#alert-x').onclick = closeAlert;
 
 function newClient(p = {}) {
   return Object.assign({
     id: uid(), name: '', type: '', address: '', phone: '', email: '', website: '', rating: null, ratingCount: null,
-    placeId: '', lat: null, lng: null, status: 'prospecto', source: '', owner: '', closedAt: '', notes: '', contacts: [],
+    placeId: '', lat: null, lng: null, status: 'prospecto', source: '', owner: '', noContact: false, project: null, care: null, closedAt: '', notes: '', contacts: [],
     nextDate: '', nextText: '', soldSite: '', price: null, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
   }, p);
 }
@@ -274,6 +274,7 @@ $('#nav').addEventListener('click', (e) => { const b = e.target.closest('button'
 
 function render() {
   if (view === 'panel') renderPanel();
+  else if (view === 'hoy') renderHoy();
   else if (view === 'clientes') renderClientes();
   else if (view === 'ajustes') renderAjustes();
   else if (view === 'buscar') refreshSearchSaved();
@@ -505,6 +506,8 @@ function renderPanel() {
       <div class="t"><b>${esc(c.name)}</b><span>${esc(c.nextText || 'Sin descripción')}</span></div>${badge(c.status)}</div>`).join('')
       : '<p class="empty">Nada pendiente en los próximos 7 días 🎉</p>'}</div>
   </div>
+  ${projectsCard()}
+  ${recurringCard()}
   ${statsCard()}
   ${trendCard()}
   <div class="card" style="margin-top:16px"><h2>Actividad reciente</h2>${activity.length ? activity.map(({ c, h }) => `
@@ -518,10 +521,13 @@ const QUICK = {
   vencida: (c) => isOpen(c) && c.nextDate && c.nextDate < today(),
   sinaccion: (c) => isOpen(c) && !c.nextDate,
   sinweb: (c) => webKind(c) !== 'own',
+  hot: (c) => isOpen(c) && leadScore(c).score >= 70,
+  nocontact: (c) => !!c.noContact,
 };
 const SORTS = { // cada función devuelve un valor comparable; null/'' van siempre al final
   name: (c) => c.name.toLowerCase(), status: (c) => STATUSES.findIndex(([s]) => s === c.status),
   next: (c) => c.nextDate || null, price: (c) => (c.price == null ? null : +c.price),
+  score: (c) => (isOpen(c) ? leadScore(c).score : null),
 };
 const norm = (s) => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 const ownerOk = (c) => !filt.owner || (filt.owner === 'mine' ? c.owner === (ME && ME.id) : filt.owner === 'none' ? !c.owner : c.owner === filt.owner);
@@ -549,9 +555,11 @@ function toCSV(rows) {
 }
 function exportCSV() {
   const list = filtered();
-  const head = ['Nombre', 'Tipo', 'Origen', 'Responsable', 'Estado', 'Teléfono', 'Email', 'Web', 'Dirección', 'Valoración', 'Reseñas', 'Próxima acción (fecha)', 'Qué hacer', 'Web vendida / propuesta', 'Precio', 'Notas', 'Último contacto', 'Creado'];
+  const head = ['Nombre', 'Tipo', 'Origen', 'Responsable', 'Estado', 'Teléfono', 'Email', 'Web', 'Dirección', 'Valoración', 'Reseñas', 'Próxima acción (fecha)', 'Qué hacer', 'Web vendida / propuesta', 'Precio', 'Notas', 'Último contacto', 'Creado', 'Potencial', 'Tipo de teléfono', 'No contactar', 'Etapa del proyecto', 'Cobrado', 'Por cobrar', 'Cuota mensual'];
   const rows = list.map((c) => [c.name, c.type, c.source, cloud ? ownerName(c.owner) : '', SLABEL[c.status], c.phone, c.email, c.website, c.address, c.rating, c.ratingCount, c.nextDate, c.nextText, c.soldSite, c.price,
-    c.notes, c.contacts.map((h) => h.date).sort().pop() || '', (c.createdAt || '').slice(0, 10)]);
+    c.notes, c.contacts.map((h) => h.date).sort().pop() || '', (c.createdAt || '').slice(0, 10),
+    isOpen(c) ? leadScore(c).score : '', (PHONE_LABEL[phoneKind(c.phone)] || '').replace(/^\S+\s/, ''), c.noContact ? 'Sí' : '',
+    c.project ? STAGE_LABEL[c.project.stage] || '' : '', c.project ? projectStats(c).paid : '', c.project ? projectStats(c).due - projectStats(c).paid : '', c.care && c.care.active ? c.care.monthly ?? '' : '']);
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([toCSV([head, ...rows])], { type: 'text/csv;charset=utf-8' }));
   a.download = `clientes-${today()}.csv`; a.click(); URL.revokeObjectURL(a.href);
@@ -565,9 +573,9 @@ function renderClientes() {
       <button class="btn primary" data-act="new">+ Nuevo cliente</button></header>
       <div class="tools"><input id="f-q" type="search" placeholder="Buscar por nombre, zona, teléfono…" aria-label="Buscar clientes">
       <select id="f-s" aria-label="Filtrar por estado"><option value="">Todos los estados</option>${STATUSES.map(([s, l]) => `<option value="${s}">${l}</option>`).join('')}</select>
-      <select id="f-x" aria-label="Filtro rápido"><option value="">Cualquier situación</option><option value="vencida">Acción vencida</option><option value="sinaccion">Sin próxima acción</option><option value="sinweb">Sin web propia</option></select>
+      <select id="f-x" aria-label="Filtro rápido"><option value="">Cualquier situación</option><option value="vencida">Acción vencida</option><option value="sinaccion">Sin próxima acción</option><option value="sinweb">Sin web propia</option><option value="hot">Mejores leads (potencial 70 o más)</option><option value="nocontact">No contactar</option></select>
       <select id="f-o" aria-label="Responsable" hidden></select>
-      <div class="seg"><button data-mode="lista">Lista</button><button data-mode="tablero">Tablero</button></div>
+      <div class="seg"><button data-mode="lista">Lista</button><button data-mode="tablero">Tablero</button><button data-mode="proyectos">Proyectos</button></div>
       <button class="btn" id="csv" title="Descarga en CSV los clientes que estás viendo">Exportar CSV</button></div>
       <div id="c-body"></div>`;
     $('#f-q').oninput = (e) => { filt.q = e.target.value; renderClientesBody(); };
@@ -578,7 +586,7 @@ function renderClientes() {
     $('#c-body').addEventListener('click', (e) => {
       const th = e.target.closest('[data-sort]'); if (!th) return;
       const k = th.dataset.sort, cur = filt.sort;
-      filt.sort = cur && cur.k === k ? (cur.dir === 'asc' ? { k, dir: 'desc' } : null) : { k, dir: k === 'price' ? 'desc' : 'asc' };
+      filt.sort = cur && cur.k === k ? (cur.dir === 'asc' ? { k, dir: 'desc' } : null) : { k, dir: k === 'price' || k === 'score' ? 'desc' : 'asc' };
       renderClientesBody();
     });
     el.querySelector('.seg').onclick = (e) => { const b = e.target.closest('button'); if (b) { filt.mode = b.dataset.mode; renderClientesBody(); } };
@@ -605,10 +613,12 @@ function renderClientesBody() {
     return `<th class="${cls}" aria-sort="${on ? (filt.sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}"><button class="thb" data-sort="${k}">${label}${on ? (filt.sort.dir === 'asc' ? ' ▲' : ' ▼') : ''}</button></th>`;
   };
   if (filt.mode === 'lista') {
-    body.innerHTML = `<div class="card tbl"><table><thead><tr>${th('name', 'Negocio')}${th('status', 'Estado')}${showOwner ? '<th class="hide-m">Responsable</th>' : ''}<th class="hide-m">Teléfono</th>${th('next', 'Próxima acción', 'hide-m')}${th('price', 'Precio', 'hide-m')}</tr></thead><tbody>
-      ${list.map((c) => `<tr class="row" data-open="${c.id}"><td class="nm"><b>${esc(c.name)}</b><span>${esc(c.type || c.address)}</span></td><td>${badge(c.status)}</td>${showOwner ? `<td class="hide-m">${esc(ownerName(c.owner))}</td>` : ''}
+    body.innerHTML = `<div class="card tbl"><table><thead><tr>${th('name', 'Negocio')}${th('status', 'Estado')}${th('score', 'Potencial')}${showOwner ? '<th class="hide-m">Responsable</th>' : ''}<th class="hide-m">Teléfono</th>${th('next', 'Próxima acción', 'hide-m')}${th('price', 'Precio', 'hide-m')}</tr></thead><tbody>
+      ${list.map((c) => `<tr class="row" data-open="${c.id}"><td class="nm"><b>${esc(c.name)}</b>${c.noContact ? ' <span class="nc" title="No contactar">🚫</span>' : ''}<span>${esc(c.type || c.address)}</span></td><td>${badge(c.status)}</td><td>${isOpen(c) ? leadBadge(c) : '<span class="sub">—</span>'}</td>${showOwner ? `<td class="hide-m">${esc(ownerName(c.owner))}</td>` : ''}
       <td class="hide-m">${esc(c.phone) || '—'}</td><td class="hide-m" ${c.nextDate && c.nextDate < t ? 'style="color:#dc2626"' : ''}>${c.nextDate ? fdate(c.nextDate) + ' · ' + esc(c.nextText) : '—'}</td><td class="hide-m">${money(c.price)}</td></tr>`).join('')}
       </tbody></table>${list.length ? '' : '<p class="empty">Sin resultados.</p>'}</div>`;
+  } else if (filt.mode === 'proyectos') {
+    renderProyectos(body, list);
   } else {
     body.innerHTML = `<div class="board">${STATUSES.map(([s, l]) => {
       const col = list.filter((c) => c.status === s);
@@ -688,6 +698,7 @@ function touchDrag(body) {
 function setStatus(c, s) {
   c.status = s;
   c.closedAt = s === 'ganado' || s === 'perdido' ? today() : ''; // fecha del cierre, para la evolución mensual
+  if (s === 'ganado' && !c.project && typeof startProject === 'function') startProject(c); // empieza la entrega
   c.contacts.unshift({ id: uid(), date: today(), type: 'Estado', text: `Cambió a «${SLABEL[s]}»` });
   touch(c);
 }
@@ -695,7 +706,9 @@ function setStatus(c, s) {
 /* ---------- ficha (drawer) ---------- */
 function openClient(id) {
   const c = byId(id); if (!c) return;
+  const keep = openId === id && !$('#drawer').hidden ? $('#drawer').scrollTop : 0; // al editar dentro de la ficha no salta arriba
   openId = id;
+  const pk = phoneKind(c.phone);
   const d = $('#drawer');
   const field = (k, label, type = 'text', cls = '') => `<div class="${cls}"><label for="d-${k}">${label}</label><input id="d-${k}" data-k="${k}" type="${type}" value="${esc(c[k] ?? '')}"></div>`;
   d.innerHTML = `
@@ -703,12 +716,13 @@ function openClient(id) {
     <div class="sub" style="margin-left:0">${c.rating ? `★ ${c.rating} (${c.ratingCount || 0} reseñas) · ` : ''}${esc(c.type)}</div></div>
     <button class="btn sm" data-act="close" aria-label="Cerrar">✕</button></div>
   <div class="pipe" id="d-pipe">${STATUSES.map(([s, l]) => `<button data-s="${s}" class="${c.status === s ? 'on' : ''}" style="${c.status === s ? `background:var(--s-${s})` : ''}">${l}</button>`).join('')}</div>
+  <div class="metarow">${isOpen(c) ? `<span class="sub">Potencial</span> ${leadBadge(c)}` : ''}<label class="chk nc"><input type="checkbox" data-k="noContact" ${c.noContact ? 'checked' : ''}> No contactar</label></div>
   ${cloud ? (can('clients.assign')
     ? `<div class="ownerrow"><label for="d-owner">Responsable</label><select id="d-owner" data-k="owner"><option value="">Sin asignar</option>${TEAM.map((t) => `<option value="${esc(t.id)}" ${c.owner === t.id ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select></div>`
     : `<p class="sub ownerrow">Responsable: <b>${esc(ownerName(c.owner))}</b></p>`) : ''}
   <div class="card sec"><h2>Contacto</h2><div class="f">
     ${field('phone', 'Teléfono', 'tel')}${field('email', 'Email', 'email')}${field('website', 'Web actual', 'url')}${field('type', 'Tipo de negocio')}${field('address', 'Dirección', 'text', 'full')}${field('source', 'Origen (de dónde salió este cliente)', 'text', 'full')}
-    <div class="full quick"><button class="btn sm" data-act="call">📞 Llamar</button><button class="btn sm" data-act="wa">💬 WhatsApp</button><button class="btn sm" data-act="mail">✉ Email</button>
+    <div class="full quick"><button class="btn sm" data-act="call">📞 Llamar</button><button class="btn sm ${pk === 'fijo' ? 'dim' : ''}" data-act="wa" ${pk === 'fijo' ? 'title="Es un teléfono fijo: mejor llamar"' : ''}>💬 WhatsApp</button><button class="btn sm" data-act="mail">✉ Email</button>${PHONE_LABEL[pk] ? `<span class="chip">${PHONE_LABEL[pk]}</span>` : ''}
     <span>${c.lat != null ? `<a href="https://www.google.com/maps/search/?api=1&query=${c.lat},${c.lng}${c.placeId ? '&query_place_id=' + encodeURIComponent(c.placeId) : ''}" target="_blank" rel="noopener">Ver en Google Maps ↗</a>` : ''} ${safeUrl(c.website) ? `<a href="${esc(c.website)}" target="_blank" rel="noopener" style="margin-left:10px">Abrir web ↗</a>` : ''}</span></div></div></div>
   <div class="card sec" id="m-card"><h2>Mensaje</h2>
     <select id="m-tpl" aria-label="Plantilla"><option value="">Elige una plantilla…</option>${tpls().map((t) => `<option value="${esc(t.id)}">${esc(t.name)}</option>`).join('')}</select>
@@ -717,6 +731,7 @@ function openClient(id) {
     <p class="sub" style="font-size:13px">Los <b>[campos entre corchetes]</b> faltan en la ficha: complétalos antes de enviar. Al enviar se apunta en el historial.</p></div>
   <div class="card sec"><h2>Próxima acción</h2><div class="f">${field('nextDate', 'Fecha', 'date')}${field('nextText', 'Qué hacer (ej. llamar para agendar demo)')}</div></div>
   <div class="card sec"><h2>Venta</h2><div class="f">${field('soldSite', 'Web vendida / propuesta')}${field('price', 'Precio', 'number')}</div></div>
+  ${projectSection(c)}${careSection(c)}
   <div class="card sec"><h2>Notas</h2><textarea data-k="notes" aria-label="Notas">${esc(c.notes)}</textarea></div>
   <div class="card sec"><h2>Historial de contactos</h2>
     <div class="addc"><select id="h-type">${CONTACT_TYPES.map((t) => `<option>${t}</option>`).join('')}</select><input type="date" id="h-date" value="${today()}"><input id="h-text" placeholder="Qué se habló…"><button class="btn primary sm" data-act="addc">Añadir</button></div>
@@ -728,7 +743,7 @@ function openClient(id) {
     d.querySelector('.top').insertAdjacentHTML('afterend', '<p class="notice">Solo lectura: no puedes modificar este cliente.</p>');
   }
   d.hidden = false; d.setAttribute('aria-hidden', 'false'); $('#scrim').hidden = false;
-  d.scrollTop = 0;
+  d.scrollTop = keep;
 }
 function closeDrawer() {
   $('#drawer').hidden = true; $('#scrim').hidden = true; openId = null; draft = null; render();
@@ -742,7 +757,7 @@ $('#drawer').addEventListener('change', (e) => {
     $('#m-text').value = c && t ? fillTemplate(t.text, c) : ''; return;
   }
   const c = byId(openId), k = e.target.dataset.k; if (!c || !k || !canEditC(c)) return;
-  let v = e.target.value;
+  let v = e.target.type === 'checkbox' ? e.target.checked : e.target.value;
   if (k === 'price') v = v === '' ? null : Math.max(0, +v);
   c[k] = v; touch(c);
 });
@@ -750,6 +765,7 @@ $('#drawer').addEventListener('click', async (e) => {
   const c = byId(openId); if (!c) return;
   const s = e.target.closest('[data-s]'), act0 = e.target.closest('[data-act]')?.dataset.act;
   if (!canEditC(c) && (s || e.target.closest('[data-del-h]') || (act0 && !['close', 'call', 'wa', 'mail'].includes(act0)))) return;
+  if (['call', 'wa', 'mail', 'm-wa', 'm-mail'].includes(act0) && c.noContact && !(await ask(`«${c.name}» está marcado como «No contactar». ¿Contactar igualmente?`))) return;
   if (s && s.dataset.s !== c.status) { setStatus(c, s.dataset.s); openClient(c.id); return; }
   const dh = e.target.closest('[data-del-h]');
   if (dh) { c.contacts = c.contacts.filter((h) => h.id !== dh.dataset.delH); touch(c); openClient(c.id); return; }
@@ -885,7 +901,8 @@ async function saveAccount() {
 }
 /* registro de actividad (solo con permiso audit.view; el servidor lo vuelve a comprobar) */
 const FIELD_ES = { name: 'nombre', type: 'tipo', address: 'dirección', phone: 'teléfono', email: 'email', website: 'web', status: 'estado', source: 'origen', notes: 'notas',
-  nextDate: 'fecha de la próxima acción', nextText: 'próxima acción', soldSite: 'web vendida', price: 'precio', closedAt: 'fecha de cierre', contacts: 'historial' };
+  nextDate: 'fecha de la próxima acción', nextText: 'próxima acción', soldSite: 'web vendida', price: 'precio', closedAt: 'fecha de cierre', contacts: 'historial',
+  project: 'proyecto', care: 'mantenimiento', noContact: 'no contactar' };
 const ROLE_ES = { admin: 'Admin', comercial: 'Comercial', lector: 'Solo lectura' };
 const DENIED_ES = { create: 'crear un cliente', update: 'editar', delete: 'eliminar', templates: 'editar las plantillas', users: 'gestionar usuarios', import: 'importar datos' };
 function describeEvent(e) { // frase en español; todo lo que viene de datos pasa por esc()
@@ -1021,11 +1038,26 @@ async function loadRoles() {
 // found = todo lo encontrado (se acumula al buscar «en esta zona»); results = lo que se ve tras filtrar y ordenar.
 let map = null, mapsReady = null, found = [], results = [], markers = [], hlIdx = -1, searches = 0;
 const sel = new Set(); // placeId elegidos para guardar en bloque
-const SOCIAL = /(^|\.)(facebook\.com|fb\.com|fb\.me|instagram\.com|linktr\.ee|linktree\.com|tiktok\.com|twitter\.com|x\.com|wa\.me|whatsapp\.com|youtube\.com|youtu\.be|linkedin\.com|business\.site|g\.page|goo\.gl|google\.com)$/i;
-// 'none' = sin web, 'social' = solo redes/ficha de Google, 'own' = web propia
-const webKind = (r) => { const u = safeUrl(r.website); if (!u) return 'none'; try { return SOCIAL.test(new URL(u).hostname) ? 'social' : 'own'; } catch { return 'own'; } };
 const SEARCH_FIELDS = ['id', 'displayName', 'formattedAddress', 'location', 'nationalPhoneNumber', 'websiteURI', 'rating', 'userRatingCount', 'primaryTypeDisplayName'];
 
+let mapsScriptP = null;
+const hasMapsKey = () => !!CFG.googleMapsKey && !CFG.googleMapsKey.startsWith('PEGA_');
+function mapsScript() { // carga la API de Google Maps una sola vez; la comparten Buscar y la ruta de visitas
+  if (mapsScriptP) return mapsScriptP;
+  mapsScriptP = new Promise((res, rej) => {
+    window.__gmReady = res;
+    window.gm_authFailure = () => {
+      const setup = $('#map-setup');
+      if (setup) { setup.hidden = false; setup.innerHTML = '<b>Google rechazó la clave.</b> Revisa que esté activa, que tenga habilitadas las APIs y que permita este dominio (<code>localhost</code> o el de tu sitio en Netlify).'; }
+      toast('Google rechazó la clave de Maps.');
+    };
+    const sc = document.createElement('script');
+    sc.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(CFG.googleMapsKey)}&v=weekly&loading=async&language=${CFG.language}${CFG.region ? '&region=' + CFG.region : ''}&callback=__gmReady`;
+    sc.async = true; sc.onerror = () => { mapsScriptP = null; rej(new Error('No se pudo cargar Google Maps')); };
+    document.head.appendChild(sc);
+  });
+  return mapsScriptP;
+}
 function initMaps() {
   const setup = $('#map-setup');
   const lock = (off) => { $('#q-go').disabled = off; $('#q-area').disabled = off; };
@@ -1036,14 +1068,8 @@ function initMaps() {
   }
   setup.hidden = true; lock(false);
   if (!mapsReady) {
-    mapsReady = new Promise((res, rej) => {
-      window.__gmReady = res;
-      window.gm_authFailure = () => { setup.hidden = false; setup.innerHTML = '<b>Google rechazó la clave.</b> Revisa que esté activa, que tenga habilitadas las APIs y que permita este dominio (<code>localhost</code> o el de tu sitio en Netlify).'; };
-      const s = document.createElement('script');
-      s.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(CFG.googleMapsKey)}&v=weekly&loading=async&language=${CFG.language}${CFG.region ? '&region=' + CFG.region : ''}&callback=__gmReady`;
-      s.async = true; s.onerror = () => rej(new Error('No se pudo cargar Google Maps'));
-      document.head.appendChild(s);
-    }).then(async () => {
+    mapsReady = mapsScript()
+    .then(async () => {
       const { Map } = await google.maps.importLibrary('maps');
       await google.maps.importLibrary('places'); await google.maps.importLibrary('marker');
       map = new Map($('#map'), { center: CFG.defaultCenter, zoom: CFG.defaultZoom, mapId: CFG.mapId, mapTypeControl: false, streetViewControl: false });
@@ -1093,6 +1119,7 @@ function applyView(fit) {
   let v = found.filter((r) => (w === 'sin' ? webKind(r) !== 'own' : w === 'con' ? webKind(r) === 'own' : true));
   if (so === 'rating') v = [...v].sort((a, b) => (b.rating ?? -1) - (a.rating ?? -1) || (b.ratingCount ?? 0) - (a.ratingCount ?? 0));
   if (so === 'reviews') v = [...v].sort((a, b) => (b.ratingCount ?? 0) - (a.ratingCount ?? 0));
+  if (so === 'score') v = [...v].sort((a, b) => leadScore(b).score - leadScore(a).score);
   results = v; hlIdx = -1;
   drawResults(fit);
 }
@@ -1120,7 +1147,7 @@ function drawResults(fit) {
     const wk = webKind(r);
     return `
     <div class="res" data-i="${i}"><b>${esc(r.name)}</b><p>${esc(r.address)}</p>
-      <p>${r.rating ? `★ ${r.rating} (${r.ratingCount || 0})` : 'Sin valoración'}${r.phone ? ' · ' + esc(r.phone) : ''}</p>
+      <p>${r.rating ? `★ ${r.rating} (${r.ratingCount || 0})` : 'Sin valoración'}${r.phone ? ' · ' + esc(r.phone) + ' ' + (PHONE_LABEL[phoneKind(r.phone)] || '') : ''} · Potencial ${leadBadge(r)}</p>
       <div class="acts">${isSaved(r) ? '<span class="badge" style="background:var(--s-ganado)">Guardado</span>'
         : `<label class="chk"><input type="checkbox" data-sel="${i}" ${sel.has(r.placeId) ? 'checked' : ''}> Elegir</label><button class="btn primary sm" data-save="${i}">Guardar como prospecto</button>`}
       ${wk === 'none' ? '<span class="badge" style="background:var(--s-perdido)">Sin web</span>'
@@ -1167,7 +1194,9 @@ $('#sel-all').onclick = () => {
 $('#save-sel').onclick = () => saveResults(pickable().filter((r) => sel.has(r.placeId)));
 
 /* ---------- arranque ---------- */
-(async function init() {
+async function init() {
   try { await loadData(); } catch { toast('No se pudo leer los datos. Revisa la conexión o el servidor.'); }
   go('panel'); if (loaded) maybeAlert();
-})();
+}
+// DOMContentLoaded llega cuando todos los scripts de la página (incluidos los que se cargan después de este) ya se ejecutaron.
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();

@@ -31,6 +31,23 @@ Sin clave, todo funciona salvo el buscador (puedes añadir clientes a mano).
 - **Evolución mensual** (en el Panel): conversión de cada mes y acumulada (líneas, una sola escala) y cierres ganados/perdidos por mes (barras), hasta los últimos 12 meses. Pasa el ratón o el foco del teclado por un mes para ver el detalle, o pulsa «Tabla» para verlo como tabla. Un cierre cuenta en el mes en que marcaste el cliente como Ganado o Perdido (se guarda `closedAt`); los cierres antiguos usan la fecha del historial o, si no la hay, la de la última modificación, y se avisa. Los puntos huecos son meses con menos de 3 cierres.
 - **Lista de clientes:** ordena pulsando las cabeceras, filtra por situación (acción vencida, sin próxima acción, sin web propia) y exporta lo que ves a CSV (abre bien en Excel en español).
 
+## Hoy: qué toca trabajar
+La pestaña **Hoy** (☀) ordena el día por prioridad: cobros pendientes, acciones vencidas, acciones para hoy, renovaciones próximas, seguimientos sin fecha (contactado 4 días, reunión 2, propuesta 3), mantenimiento por ofrecer y contactos nuevos hasta cumplir el **objetivo diario** (10 por defecto; se cambia con − / + y se guarda en el navegador).
+Cada tarea tiene botones para contactar (llamar, WhatsApp, correo) y para anotar el resultado en un clic (sí / nada / luego / no), o aplazar 1, 3 o 7 días. El número rojo del menú cuenta lo urgente (vencido, de hoy, cobros vencidos, renovaciones en 14 días).
+
+## Potencial, tipo de teléfono y «No contactar»
+- **Potencial (0–100)**: suma puntos por no tener web (40) o solo redes (30), buena valoración, muchas reseñas y canal de contacto (móvil 20, fijo 12). Caliente ≥ 70, templado ≥ 45, frío. Se puede ordenar y filtrar por él; los pesos son fijos.
+- **Móvil o fijo**: solo se reconocen números de España (+34) y Colombia (+57); en otros países no se indica. Sirve para decidir si escribir por WhatsApp.
+- **No contactar**: casilla en la ficha. Pide confirmación antes de llamar o escribir a ese cliente y no entra en las colas de Hoy.
+
+## Proyectos y mantenimiento
+Al marcar un cliente como **Ganado** se crea su proyecto: etapa (briefing, diseño, revisión, publicada), lista de lo que falta por parte del cliente y cobros (señal, resto…) con fecha. La vista **Clientes → Proyectos** es un tablero por etapas, y el Panel resume cobros pendientes.
+Tras publicar, la ficha ofrece el **plan de mantenimiento**: cuota mensual y renovaciones de dominio y hosting. El Panel calcula los ingresos recurrentes mensuales y Hoy avisa de renovaciones próximas y de webs publicadas hace ≥ 3 días sin plan (puedes marcarlo como rechazado).
+
+## Ruta de visitas
+En **Hoy → Ruta de visitas** eliges comercios con ubicación (los añadidos desde «Buscar»), o pulsas «Elegir los mejores cerca» (radio 25 km) y se calcula el mejor orden. Con ≤ 8 paradas el orden es óptimo; con más es una aproximación. Puedes partir de tu ubicación y abrir la ruta en Google Maps (máx. 9 paradas). Anota el resultado de cada visita en el momento.
+Límites: los tiempos son estimaciones (a pie 4,5 km/h, en coche 22 km/h con trazado ×1,3), los clientes creados a mano no tienen ubicación y no aparecen, y el mapa dentro de la app solo se ve con clave de Google Maps. En el artefacto no hay mapa ni geolocalización.
+
 ## Compartirlo como artefacto de claude.ai
 
 Para pasarle el CRM a alguien sin que instale nada: `python3 crm/artifact/build.py` genera **una sola página** (`crm/artifact/dist/crm-artefacto.html`) a partir de `public/` y se publica con la herramienta Artifact. Para actualizarlo, vuelve a generarla y publica el mismo archivo.

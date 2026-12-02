@@ -12,7 +12,11 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 PUB = os.path.join(HERE, '..', 'public')
 read = lambda *p: open(os.path.join(*p), encoding='utf-8').read()
 
-index, styles, app = read(PUB, 'index.html'), read(PUB, 'styles.css'), read(PUB, 'app.js')
+index, styles = read(PUB, 'index.html'), read(PUB, 'styles.css')
+# Los scripts de la aplicación, en el orden en que los carga index.html (menos config.js, que aquí se escribe en línea).
+SCRIPTS = [s for s in re.findall(r'<script\s+src="/?([^"]+)"', index) if s != 'config.js']
+assert 'app.js' in SCRIPTS and SCRIPTS[0] == 'leads.js', SCRIPTS
+app = '\n'.join(read(PUB, s) for s in SCRIPTS)
 css, pre, post = read(HERE, 'artifact.css'), read(HERE, 'pre.js'), read(HERE, 'post.js')
 
 body = re.search(r'<body>(.*)</body>', index, re.S).group(1)
@@ -20,7 +24,7 @@ body = re.sub(r'<script\b[^>]*>\s*</script>\s*', '', body)                   # l
 assert '<main class="main">' in body
 body = body.replace('<main class="main">', '<main class="main">\n    <div id="demo-bar" class="demobar" hidden></div>', 1)
 
-for name, text in (('app.js', app), ('pre.js', pre), ('post.js', post)):
+for name, text in (('app', app), ('pre.js', pre), ('post.js', post)):
     assert '</script' not in text.lower(), f'{name} contiene </script'
 
 page = f"""<title>CRM de clientes</title>
@@ -41,4 +45,5 @@ page = f"""<title>CRM de clientes</title>
 out = sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, 'dist', 'crm-artefacto.html')
 os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
 open(out, 'w', encoding='utf-8').write(page)
+print('scripts:', ', '.join(SCRIPTS))
 print(f'{out}  ({len(page.encode("utf-8")) / 1024:.0f} KB)')

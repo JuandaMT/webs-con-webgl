@@ -13,6 +13,25 @@ const date = (v) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v 
 const iso = (v) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/.test(v) ? v : '');
 export const validId = (v) => (typeof v === 'string' && /^[A-Za-z0-9_-]{1,40}$/.test(v) ? v : '');
 
+const STAGES = ['briefing', 'diseno', 'revision', 'publicada'];
+const money = (v) => { const x = num(v); return x !== null && x >= 0 ? x : null; };
+// Proyecto de entrega: etapa, lo que falta del cliente y cobros. Todo acotado en número y longitud.
+export function cleanProject(p) {
+  if (!p || typeof p !== 'object' || Array.isArray(p)) return null;
+  return {
+    stage: STAGES.includes(p.stage) ? p.stage : 'briefing', startedAt: date(p.startedAt), dueDate: date(p.dueDate), liveAt: date(p.liveAt),
+    pending: (Array.isArray(p.pending) ? p.pending : []).slice(0, 40).map((x) => ({ id: validId(x && x.id) || newId(), text: str(x && x.text, 120).trim(), done: !!x && x.done === true })).filter((x) => x.text),
+    payments: (Array.isArray(p.payments) ? p.payments : []).slice(0, 40).map((x) => ({
+      id: validId(x && x.id) || newId(), concept: str(x && x.concept, 80), amount: money(x && x.amount), dueDate: date(x && x.dueDate), paidAt: date(x && x.paidAt),
+    })),
+  };
+}
+// Plan de mantenimiento: cuota mensual y renovaciones de dominio y hosting.
+export function cleanCare(c) {
+  if (!c || typeof c !== 'object' || Array.isArray(c)) return null;
+  return { active: c.active === true, declined: c.declined === true, monthly: money(c.monthly), domainName: str(c.domainName, 100), domainRenews: date(c.domainRenews),
+    domainCost: money(c.domainCost), hostingRenews: date(c.hostingRenews), hostingCost: money(c.hostingCost) };
+}
 export function cleanClient(raw, prev, now) {
   const r = raw && typeof raw === 'object' ? raw : {};
   const contacts = (Array.isArray(r.contacts) ? r.contacts : []).slice(0, 500).map((h) => ({
@@ -26,7 +45,7 @@ export function cleanClient(raw, prev, now) {
     phone: str(r.phone, 40), email: str(r.email, 200), website: str(r.website, 500),
     rating: num(r.rating), ratingCount: num(r.ratingCount), placeId: str(r.placeId, 200), lat: num(r.lat), lng: num(r.lng),
     status: STATUSES.includes(r.status) ? r.status : (prev ? prev.status : 'prospecto'),
-    source: str(r.source, 200), closedAt: date(r.closedAt), notes: str(r.notes, 10000), contacts,
+    source: str(r.source, 200), noContact: r.noContact === true, project: cleanProject(r.project), care: cleanCare(r.care), closedAt: date(r.closedAt), notes: str(r.notes, 10000), contacts,
     nextDate: date(r.nextDate), nextText: str(r.nextText, 300), soldSite: str(r.soldSite, 300),
     price: price !== null && price >= 0 ? price : null,
     owner: prev ? prev.owner || '' : '',
@@ -81,6 +100,8 @@ const FIELDS = ['name', 'type', 'address', 'phone', 'email', 'website', 'status'
 const changedFields = (a, b) => { // qué campos cambiaron (solo los nombres: el contenido, p. ej. las notas, no se registra)
   const out = FIELDS.filter((k) => (a[k] ?? '') !== (b[k] ?? ''));
   if ((a.contacts || []).length !== (b.contacts || []).length) out.push('contacts');
+  for (const k of ['project', 'care']) if (JSON.stringify(a[k] ?? null) !== JSON.stringify(b[k] ?? null)) out.push(k);
+  if (!!a.noContact !== !!b.noContact) out.push('noContact');
   return out;
 };
 // names: Map id -> nombre de las personas que pueden ser responsables (sirve también para validar el responsable).

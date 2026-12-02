@@ -67,6 +67,28 @@
     ['Tienda de Mascotas Fido', 'Tienda de mascotas', 'prospecto', null, null, null, 'https://www.facebook.com/fidomascotas', 'Manual'],
     ['Academia Lingua', 'Academia de idiomas', 'prospecto', null, null, null, '', 'Manual'],
   ];
+  // Proyectos y mantenimiento de algunos ejemplos: etapa, lo pendiente del cliente, cobros y plan de cuidado.
+  const PROJ = {
+    'Panadería La Espiga': { stage: 'publicada', live: -6, pending: [1, 1, 1], pay: [[300, -8, -8], [150, -6, -6]], care: { active: true, monthly: 25, dom: 200, domCost: 12, host: 120, hostCost: 48 } },
+    'Panadería Pan de Oro': { stage: 'publicada', live: -40, pending: [1, 1, 1], pay: [[400, -45, -45]], care: { active: true, monthly: 30, dom: 9, domCost: 12, host: 300, hostCost: 48 } },
+    'Cafetería El Rincón': { stage: 'publicada', live: -110, pending: [1, 1, 1], pay: [[420, -118, -118]], care: { declined: true } },
+    'Peluquería Estilo': { stage: 'revision', pending: [1, 0, 1], pay: [[190, -24, -24], [190, -2, null]] },
+    'Peluquería Corte Fino': { stage: 'publicada', live: -60, pending: [1, 1, 1], pay: [[350, -72, -72]] },
+    'Joyería Brillante': { stage: 'diseno', pending: [1, 0, 0], pay: [[450, -58, -58], [450, 5, null]] },
+    'Floristería Margarita': { stage: 'publicada', live: -90, pending: [1, 1, 1], pay: [[350, -96, -96]], care: { active: true, monthly: 20, dom: 40, domCost: 12, host: 200, hostCost: 36 } },
+    'Clínica Dental Sol': { stage: 'briefing', pending: [0, 0, 0], pay: [[750, -38, -38], [750, -3, null]] },
+  };
+  const PENDING = ['Logotipo y colores', 'Fotos del local', 'Textos y horarios'];
+  function projectFor(name) {
+    const x = PROJ[name]; if (!x) return { project: null, care: null };
+    const project = { stage: x.stage, startedAt: day(-30), dueDate: '', liveAt: x.live != null ? day(x.live) : '',
+      pending: PENDING.map((text, k) => ({ id: uid(), text, done: !!x.pending[k] })),
+      payments: x.pay.map(([amount, due, paid], k) => ({ id: uid(), concept: k === 0 ? 'Señal' : 'Resto', amount, dueDate: day(due), paidAt: paid != null ? day(paid) : '' })) };
+    const c = x.care;
+    const care = c ? { active: !!c.active, declined: !!c.declined, monthly: c.monthly ?? null, domainName: c.active ? 'ejemplo.es' : '', domainRenews: c.dom != null ? day(c.dom) : '', domainCost: c.domCost ?? null,
+      hostingRenews: c.host != null ? day(c.host) : '', hostingCost: c.hostCost ?? null } : null;
+    return { project, care };
+  }
   function loadExamples() {
     const SL = { ganado: 'Ganado', perdido: 'Perdido', propuesta: 'Propuesta', reunion: 'Reunión', contactado: 'Contactado' };
     EXAMPLES.forEach(([name, type, status, price, closed, next, website, source], i) => {
@@ -74,7 +96,8 @@
       if (status !== 'prospecto') contacts.push({ id: uid(), date: day(-(Math.abs(closed || 0) + 20 + i)), type: 'Llamada', text: 'Primera llamada: le interesa tener una web que se vea bien en el móvil.' });
       if (closed != null) contacts.unshift({ id: uid(), date: day(closed), type: 'Estado', text: `Cambió a «${SL[status]}»` });
       data.clients.push(newClient({
-        id: uid(), example: true, name, type, status, price, website, source, address: 'Calle Mayor ' + (10 + i), phone: `600 ${String(100 + i * 7).padStart(3, '0')} ${String(200 + i * 3).padStart(3, '0')}`,
+        id: uid(), example: true, name, type, status, price, website, source, address: 'Calle Mayor ' + (10 + i), phone: i % 3 === 2 ? `96 3${String(10 + i).padStart(2, '0')} ${String(40 + i).padStart(2, '0')} ${String(20 + i).padStart(2, '0')}` : `600 ${String(100 + i * 7).padStart(3, '0')} ${String(200 + i * 3).padStart(3, '0')}`,
+        lat: 39.4699 + ((i * 37) % 21 - 10) * 0.0013, lng: -0.3763 + ((i * 53) % 21 - 10) * 0.0016, rating: [4.6, 4.2, 3.8, 4.4, 4.8][i % 5], ratingCount: [120, 45, 12, 80, 210][i % 5], ...projectFor(name),
         closedAt: closed != null ? day(closed) : '', nextDate: next ? day(next[0]) : '', nextText: next ? next[1] : '', soldSite: status === 'ganado' || status === 'propuesta' ? 'Web con reservas' : '',
         contacts, createdAt: day((closed != null ? closed : -10) - 30) + 'T10:00:00Z', updatedAt: new Date().toISOString(),
       }));
