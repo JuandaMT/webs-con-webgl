@@ -1,0 +1,45 @@
+#!/usr/bin/env python3
+"""Ensambla el CRM como UNA página para publicarla como artefacto de claude.ai.
+
+Uso:  python3 crm/artifact/build.py [salida.html]     (por defecto crm/artifact/dist/crm-artefacto.html)
+
+Toma public/index.html, styles.css y app.js tal cual y añade pre.js (antes) y post.js (después), que sustituyen
+lo que un artefacto no tiene: servidor, confirm(), descargas y Google Maps. Nada de config.local.js ni de data/."""
+import os, re, sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+PUB = os.path.join(HERE, '..', 'public')
+read = lambda *p: open(os.path.join(*p), encoding='utf-8').read()
+
+index, styles, app = read(PUB, 'index.html'), read(PUB, 'styles.css'), read(PUB, 'app.js')
+css, pre, post = read(HERE, 'artifact.css'), read(HERE, 'pre.js'), read(HERE, 'post.js')
+
+body = re.search(r'<body>(.*)</body>', index, re.S).group(1)
+body = re.sub(r'<script\b[^>]*>\s*</script>\s*', '', body)                   # los scripts van al final, ya ensamblados
+assert '<main class="main">' in body
+body = body.replace('<main class="main">', '<main class="main">\n    <div id="demo-bar" class="demobar" hidden></div>', 1)
+
+for name, text in (('app.js', app), ('pre.js', pre), ('post.js', post)):
+    assert '</script' not in text.lower(), f'{name} contiene </script'
+
+page = f"""<title>CRM de clientes</title>
+<style>
+{styles}
+{css}
+</style>
+{body}
+<script>window.CRM_CONFIG = {{ currency: 'EUR', phonePrefix: '34', googleMapsKey: '' }};</script>
+<script>
+{pre}
+</script>
+<script>
+{app}
+</script>
+<script>
+{post}
+</script>
+"""
+out = sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, 'dist', 'crm-artefacto.html')
+os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
+open(out, 'w', encoding='utf-8').write(page)
+print(f'{out}  ({len(page.encode("utf-8")) / 1024:.0f} KB)')

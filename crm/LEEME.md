@@ -31,6 +31,16 @@ Sin clave, todo funciona salvo el buscador (puedes añadir clientes a mano).
 - **Evolución mensual** (en el Panel): conversión de cada mes y acumulada (líneas, una sola escala) y cierres ganados/perdidos por mes (barras), hasta los últimos 12 meses. Pasa el ratón o el foco del teclado por un mes para ver el detalle, o pulsa «Tabla» para verlo como tabla. Un cierre cuenta en el mes en que marcaste el cliente como Ganado o Perdido (se guarda `closedAt`); los cierres antiguos usan la fecha del historial o, si no la hay, la de la última modificación, y se avisa. Los puntos huecos son meses con menos de 3 cierres.
 - **Lista de clientes:** ordena pulsando las cabeceras, filtra por situación (acción vencida, sin próxima acción, sin web propia) y exporta lo que ves a CSV (abre bien en Excel en español).
 
+## Compartirlo como artefacto de claude.ai
+
+Para pasarle el CRM a alguien sin que instale nada: `python3 crm/artifact/build.py` genera **una sola página** (`crm/artifact/dist/crm-artefacto.html`) a partir de `public/` y se publica con la herramienta Artifact. Para actualizarlo, vuelve a generarla y publica el mismo archivo.
+
+- Cada persona tiene sus **datos privados** (un documento por cliente en su espacio de la base de datos del artefacto; ni siquiera los ve quien lo publicó). Sin sesión de Claude, o sin permiso para guardar, se guardan solo en ese navegador y se avisa.
+- Para que alguien guarde en su cuenta hay que compartirle el artefacto con nivel **Colaborador** o superior; con Lector o Comentarista, se queda en el navegador.
+- Trae un botón para **cargar clientes de ejemplo** y otro para borrarlos, y Ajustes permite elegir moneda y prefijo del país.
+- No funciona en el artefacto: el buscador de Google Maps (no se puede cargar allí), los usuarios y roles (cada persona ya tiene lo suyo aparte) y los enlaces `tel:`/`mailto:` (se copia el dato por si no se abren). Las descargas pasan por la capacidad de descargas y los avisos de «¿seguro?» por un cuadro propio.
+- `crm/artifact/pre.js` y `post.js` son la capa que adapta el CRM; `app.js` no se duplica ni se modifica.
+
 ## Datos y privacidad
 
 - Los clientes se guardan en `crm/data/crm.json` (más una copia `.bak` del guardado anterior).

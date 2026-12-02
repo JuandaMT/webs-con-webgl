@@ -202,6 +202,7 @@ function touch(c) {
 }
 
 /* ---------- plantillas de mensaje y contacto rápido ---------- */
+const ask = (msg) => (window.__ask ? window.__ask(msg) : Promise.resolve(confirm(msg))); // ¿seguro?
 function openLink(url) { location.href = url; } // tel: / mailto:
 const DEFAULT_TEMPLATES = [
   { id: 't-sinweb', name: 'Primer contacto · sin web', subject: 'Una página web para {nombre}',
@@ -745,7 +746,7 @@ $('#drawer').addEventListener('change', (e) => {
   if (k === 'price') v = v === '' ? null : Math.max(0, +v);
   c[k] = v; touch(c);
 });
-$('#drawer').addEventListener('click', (e) => {
+$('#drawer').addEventListener('click', async (e) => {
   const c = byId(openId); if (!c) return;
   const s = e.target.closest('[data-s]'), act0 = e.target.closest('[data-act]')?.dataset.act;
   if (!canEditC(c) && (s || e.target.closest('[data-del-h]') || (act0 && !['close', 'call', 'wa', 'mail'].includes(act0)))) return;
@@ -783,7 +784,7 @@ $('#drawer').addEventListener('click', (e) => {
     if (c.status === 'prospecto') { c.status = 'contactado'; toast('Estado cambiado a «Contactado»'); touch(c); }
     openClient(c.id);
   }
-  if (act === 'del' && canDeleteC(c) && confirm(`¿Eliminar a «${c.name}» y todo su historial? No se puede deshacer.`)) {
+  if (act === 'del' && canDeleteC(c) && await ask(`¿Eliminar a «${c.name}» y todo su historial? No se puede deshacer.`)) {
     data.clients = data.clients.filter((x) => x.id !== c.id); save(); closeDrawer();
   }
 });
@@ -836,13 +837,13 @@ function renderAjustes() {
       const k = e.target.dataset.tk, id = e.target.closest('.tpl')?.dataset.t, t = tpls().find((x) => x.id === id);
       if (k && t) { t[k] = e.target.value; save(); }
     });
-    $('#tpls').addEventListener('click', (e) => {
+    $('#tpls').addEventListener('click', async (e) => {
       const del = e.target.closest('[data-tdel]'); if (!del) return;
       const t = tpls().find((x) => x.id === del.closest('.tpl').dataset.t);
-      if (t && confirm(`¿Eliminar la plantilla «${t.name}»?`)) { data.templates = tpls().filter((x) => x !== t); save(); renderAjustes(); }
+      if (t && await ask(`¿Eliminar la plantilla «${t.name}»?`)) { data.templates = tpls().filter((x) => x !== t); save(); renderAjustes(); }
     });
     $('#tpl-add').onclick = () => { tpls().push({ id: uid(), name: 'Nueva plantilla', subject: '', text: '' }); save(); renderAjustes(); };
-    $('#tpl-reset').onclick = () => { if (confirm('Se sustituirán todas las plantillas por las de ejemplo. ¿Continuar?')) { data.templates = DEFAULT_TEMPLATES.map((t) => ({ ...t })); save(); renderAjustes(); } };
+    $('#tpl-reset').onclick = async () => { if (await ask('Se sustituirán todas las plantillas por las de ejemplo. ¿Continuar?')) { data.templates = DEFAULT_TEMPLATES.map((t) => ({ ...t })); save(); renderAjustes(); } };
   }
   if ($('#logout')) $('#logout').onclick = () => { setToken(''); location.reload(); };
   if ($('#ac-save')) $('#ac-save').onclick = saveAccount;
@@ -857,7 +858,7 @@ function renderAjustes() {
     try {
       const j = JSON.parse(await e.target.files[0].text());
       if (!Array.isArray(j.clients)) throw 0;
-      if (!confirm(`Esto reemplazará los ${data.clients.length} clientes actuales por ${j.clients.length} del archivo. ¿Continuar?`)) return;
+      if (!(await ask(`Esto reemplazará los ${data.clients.length} clientes actuales por ${j.clients.length} del archivo. ¿Continuar?`))) return;
       if (cloud) {
         const r = await post('/api/sync', { replaceAll: j.clients.map(({ _v, ...c }) => c) }), res = await r.json().catch(() => ({}));
         if (!r.ok) { toast('⚠ ' + (res.error || 'No se pudo importar')); return; }
@@ -930,14 +931,14 @@ function bindTeam() {
       case 'hide': tempBox = null; loadTeam(); break;
       case 'toggle': await userCall('PATCH', '/api/users/' + id, { active: b.dataset.active !== '1' }, b.dataset.active === '1' ? 'Usuario desactivado' : 'Usuario activado'); await reloadData(); loadTeam(); break;
       case 'reset': {
-        if (!confirm(`¿Restablecer la contraseña de ${name}? Se cerrará su sesión y tendrá que cambiarla al entrar.`)) break;
+        if (!(await ask(`¿Restablecer la contraseña de ${name}? Se cerrará su sesión y tendrá que cambiarla al entrar.`))) break;
         const j = await userCall('PATCH', '/api/users/' + id, { resetPassword: true });
         if (j) { tempBox = { name, username: tr.querySelector('code').textContent, pw: j.tempPassword }; loadTeam(); }
         break;
       }
       case 'del': {
         const n = +b.dataset.owned;
-        if (!confirm(`¿Eliminar a ${name}?${n ? ` Sus ${n} cliente${n > 1 ? 's' : ''} quedarán sin responsable.` : ''} No se puede deshacer.`)) break;
+        if (!(await ask(`¿Eliminar a ${name}?${n ? ` Sus ${n} cliente${n > 1 ? 's' : ''} quedarán sin responsable.` : ''} No se puede deshacer.`))) break;
         if (await userCall('DELETE', '/api/users/' + id, {}, 'Usuario eliminado')) { await reloadData(); loadTeam(); }
         break;
       }

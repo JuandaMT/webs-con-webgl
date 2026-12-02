@@ -11,3 +11,4 @@ crm/config.local.js
 
 node_modules/
 .env
+crm/artifact/dist/
