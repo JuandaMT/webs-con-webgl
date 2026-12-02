@@ -3,7 +3,8 @@
 
 Uso:  python3 crm/artifact/build.py [salida.html]     (por defecto crm/artifact/dist/crm-artefacto.html)
 
-Toma public/index.html, styles.css y app.js tal cual y añade pre.js (antes) y post.js (después), que sustituyen
+Toma public/index.html, styles.css y app.js tal cual y añade pre.js (antes) y post.js (después, en el MISMO <script>
+que app.js: si fuera otro, la carga de datos podría terminar antes de que post.js se ejecute), que sustituyen
 lo que un artefacto no tiene: servidor, confirm(), descargas y Google Maps. Nada de config.local.js ni de data/."""
 import os, re, sys
 
@@ -34,8 +35,6 @@ page = f"""<title>CRM de clientes</title>
 </script>
 <script>
 {app}
-</script>
-<script>
 {post}
 </script>
 """

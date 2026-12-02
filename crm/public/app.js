@@ -820,6 +820,7 @@ function renderAjustes() {
   ${cloud ? accountCard() : ''}
   ${cloud && can('users.manage') ? `<div class="card" style="margin-top:16px"><h2>Equipo</h2><div id="team-box"><p class="sub">Cargando…</p></div></div>
     <div class="card" style="margin-top:16px"><h2>Roles y permisos</h2><div id="roles-box"><p class="sub">Cargando…</p></div></div>` : ''}
+  ${cloud && can('audit.view') ? '<div class="card" style="margin-top:16px"><h2>Registro de actividad</h2><div id="audit-box"></div></div>' : ''}
   <div class="card" style="margin-top:16px"><h2>Datos</h2><p class="sub">${cloud ? 'Se guardan en Netlify Blobs, con una copia diaria durante 30 días.' : 'Se guardan en <code>crm/data/crm.json</code> (ignorado por git).'} ${data.clients.length} clientes${cloud && !can('clients.view_all') ? ' (los tuyos)' : ''}.</p>
     <p>${exp ? '<button class="btn" id="exp">Exportar JSON</button> ' : ''}${imp ? '<label class="btn" style="display:inline-block;margin:0;cursor:pointer">Importar JSON<input id="imp" type="file" accept="application/json" hidden></label>' : ''}${!exp && !imp ? '<span class="sub">Tu rol no permite exportar ni importar.</span>' : ''}</p></div>
   <div class="card" style="margin-top:16px"><h2>Google Maps</h2><p class="sub">${CFG.googleMapsKey ? 'Clave de Google Maps cargada.' : 'Sin clave. En local: <code>config.local.js</code>. En Netlify: variable <code>GOOGLE_MAPS_KEY</code>.'}</p></div>
@@ -848,6 +849,7 @@ function renderAjustes() {
   if ($('#logout')) $('#logout').onclick = () => { setToken(''); location.reload(); };
   if ($('#ac-save')) $('#ac-save').onclick = saveAccount;
   if ($('#team-box')) { bindTeam(); loadTeam(); loadRoles(); }
+  if ($('#audit-box')) initAudit();
   if ($('#exp')) $('#exp').onclick = () => {
     const a = document.createElement('a');
     const out = cloud ? { clients: data.clients, templates: tpls() } : data;
@@ -880,6 +882,61 @@ async function saveAccount() {
   ME = j.me; if (j.token) setToken(j.token);
   TEAM = TEAM.map((t) => (t.id === ME.id ? { ...t, name: ME.name } : t));
   $('#ac-cur').value = $('#ac-new').value = ''; msg.textContent = 'Guardado ✓'; applyPerms();
+}
+/* registro de actividad (solo con permiso audit.view; el servidor lo vuelve a comprobar) */
+const FIELD_ES = { name: 'nombre', type: 'tipo', address: 'dirección', phone: 'teléfono', email: 'email', website: 'web', status: 'estado', source: 'origen', notes: 'notas',
+  nextDate: 'fecha de la próxima acción', nextText: 'próxima acción', soldSite: 'web vendida', price: 'precio', closedAt: 'fecha de cierre', contacts: 'historial' };
+const ROLE_ES = { admin: 'Admin', comercial: 'Comercial', lector: 'Solo lectura' };
+const DENIED_ES = { create: 'crear un cliente', update: 'editar', delete: 'eliminar', templates: 'editar las plantillas', users: 'gestionar usuarios', import: 'importar datos' };
+function describeEvent(e) { // frase en español; todo lo que viene de datos pasa por esc()
+  const t = e.target || {}, d = e.detail || {}, q = (x) => `«${esc(x)}»`, who = (x) => esc(x || 'sin asignar');
+  const rol = (r) => esc(ROLE_ES[r] || r || '?'), uname = (e.actor && e.actor.username) || '?';
+  switch (e.action) {
+    case 'auth.login': return 'Inició sesión';
+    case 'auth.login_failed': return `Intento de acceso fallido como ${q(uname)}${d.reason ? ` (${esc(d.reason)})` : ''}`;
+    case 'auth.locked': return `Acceso bloqueado 15 min por demasiados intentos como ${q(uname)}`;
+    case 'account.password': return 'Cambió su contraseña';
+    case 'account.rename': return `Cambió su nombre a ${q(d.to)}`;
+    case 'user.create': return `Creó al usuario ${q(t.name)} (@${esc(t.username)}) con rol ${rol(d.role)}`;
+    case 'user.rename': return `Cambió el nombre de ${q(d.from)} a ${q(d.to)}`;
+    case 'user.role': return `Cambió el rol de ${q(t.name)}: ${rol(d.from)} → ${rol(d.to)}`;
+    case 'user.active': return `${d.active ? 'Activó' : 'Desactivó'} a ${q(t.name)}`;
+    case 'user.reset': return `Restableció la contraseña de ${q(t.name)}`;
+    case 'user.delete': return `Eliminó al usuario ${q(t.name)}${d.unassigned ? ` (${+d.unassigned} cliente${d.unassigned > 1 ? 's' : ''} sin responsable)` : ''}`;
+    case 'client.create': return `Creó el cliente ${q(t.name)}`;
+    case 'client.update': return `Editó ${q(t.name)}: ${(d.fields || []).map((f) => esc(FIELD_ES[f] || f)).join(', ')}${d.status ? ` (estado ${esc(SLABEL[d.status[0]] || d.status[0])} → ${esc(SLABEL[d.status[1]] || d.status[1])})` : ''}`;
+    case 'client.assign': return `Reasignó ${q(t.name)}: de ${who(d.fromName)} a ${who(d.toName)}`;
+    case 'client.delete': return `Eliminó el cliente ${q(t.name)}`;
+    case 'data.import': return `Importó ${+d.count || 0} clientes (reemplazó todos los anteriores)`;
+    case 'data.templates': return 'Editó las plantillas de mensaje';
+    case 'audit.truncated': return 'Se alcanzó el tope diario del registro: se dejaron de anotar eventos hasta mañana';
+    default: return e.action.startsWith('denied.')
+      ? `Intento no permitido: ${esc(DENIED_ES[e.action.slice(7)] || e.action.slice(7))}${t.name ? ' ' + q(t.name) : ''}`
+      : esc(e.action);
+  }
+}
+function initAudit() {
+  const box = $('#audit-box');
+  box.innerHTML = `<p class="sub">Quién hizo qué y cuándo. No guarda contraseñas ni el contenido de las notas, y nadie puede borrarlo desde la web. Se conservan 90 días.</p>
+    <div class="auditbar"><select id="au-days" aria-label="Periodo"><option value="1">Hoy</option><option value="7" selected>Últimos 7 días</option><option value="30">Últimos 30 días</option><option value="90">Últimos 90 días</option></select>
+    <select id="au-cat" aria-label="Tipo de actividad"><option value="">Toda la actividad</option><option value="auth">Accesos</option><option value="account">Cuentas</option><option value="user">Usuarios</option><option value="client">Clientes</option><option value="data">Datos y plantillas</option><option value="denied">Intentos no permitidos</option></select>
+    <select id="au-actor" aria-label="Persona"><option value="">Cualquier persona</option>${TEAM.map((m) => `<option value="${esc(m.id)}">${esc(m.name)}</option>`).join('')}</select>
+    <button type="button" class="btn sm" id="au-go">Actualizar</button></div><div id="au-list" class="tbl"><p class="sub">Cargando…</p></div>`;
+  box.addEventListener('change', (e) => { if (e.target.closest('.auditbar select')) loadAudit(); });
+  $('#au-go').onclick = loadAudit;
+  loadAudit();
+}
+async function loadAudit() {
+  const list = $('#au-list'); if (!list) return;
+  const qs = new URLSearchParams({ days: $('#au-days').value, category: $('#au-cat').value, actor: $('#au-actor').value, limit: 200 });
+  const r = await api('/api/audit?' + qs), j = await r.json().catch(() => ({}));
+  if (!r.ok) { list.innerHTML = `<p class="sub">${esc(j.error || 'No se pudo cargar el registro.')}</p>`; return; }
+  if (!j.events.length) { list.innerHTML = '<p class="sub" style="padding:8px 4px">No hay actividad con estos filtros.</p>'; return; }
+  list.innerHTML = `<table class="audit"><thead><tr><th>Cuándo</th><th>Quién</th><th>Qué</th></tr></thead><tbody>
+    ${j.events.map((e) => `<tr class="${e.action.startsWith('denied.') || e.action === 'auth.login_failed' || e.action === 'auth.locked' ? 'ev-bad' : ''}"><td class="nowrap">${esc(fdt(e.t))}</td>
+      <td>${e.actor ? `${esc(e.actor.name || '')} <small class="sub">@${esc(e.actor.username || '')}</small>` : '—'}</td>
+      <td>${describeEvent(e)}${e.detail && e.detail.ip ? ` <small class="sub">· IP ${esc(e.detail.ip)}</small>` : ''}</td></tr>`).join('')}</tbody></table>
+    ${j.truncated ? '<p class="sub" style="padding:8px 4px;font-size:13px">Se muestran los 200 más recientes. Acota por periodo, tipo o persona para ver el resto.</p>' : ''}`;
 }
 /* equipo (solo con permiso users.manage; el servidor lo vuelve a comprobar) */
 async function userCall(method, path, body, okMsg) {

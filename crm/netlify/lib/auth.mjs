@@ -90,11 +90,14 @@ export async function isBlocked(keys) {
   }
   return false;
 }
-export async function recordFail(keys) {
-  const now = Date.now();
+export async function recordFail(keys) { // devuelve el mayor número de fallos seguidos (para anotar el bloqueo una sola vez)
+  const now = Date.now(); let max = 0;
   for (const k of keys) {
-    const f = await authStore().get(k, { type: 'json' }).catch(() => null);
-    await authStore().setJSON(k, f && now - f.since <= FAIL_WINDOW_MS ? { n: f.n + 1, since: f.since } : { n: 1, since: now });
+    const f = await authStore().get(k, { type: 'json' }).catch(() => null), live = f && now - f.since <= FAIL_WINDOW_MS;
+    const n = live ? f.n + 1 : 1;
+    await authStore().setJSON(k, { n, since: live ? f.since : now });
+    max = Math.max(max, n);
   }
+  return max;
 }
 export const clearFail = (key) => authStore().delete(key).catch(() => {});

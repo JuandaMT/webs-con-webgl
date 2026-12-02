@@ -16,6 +16,7 @@ export const PERMISSIONS = {
   'search.use': 'Usar el buscador de Google Maps',
   'templates.edit': 'Editar las plantillas de mensaje',
   'users.manage': 'Gestionar usuarios',
+  'audit.view': 'Ver el registro de actividad',
 };
 
 export const ROLES = {

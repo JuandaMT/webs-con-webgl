@@ -3,6 +3,7 @@
 import { getStore } from '@netlify/blobs';
 import { HttpError, sleep } from './util.mjs';
 import { newId } from './auth.mjs';
+import { ev, actorOf } from './audit.mjs';
 import { STATUSES, CONTACT_TYPES, hasPerm, canSee, canEdit, canDelete } from './rbac.mjs';
 
 const MAX_CLIENTS = 20000;
@@ -76,14 +77,22 @@ export async function mutateDoc(fn) {
 /* ---------- sincronización ---------- */
 // body: { upserts: [cliente con _v], deletes: [{id,_v}], templates?: [...], replaceAll?: [clientes] }
 // Cada operación se comprueba por separado: permiso, visibilidad y versión (_v) del registro.
-export function applySync(user, body, validOwners) {
+const FIELDS = ['name', 'type', 'address', 'phone', 'email', 'website', 'status', 'source', 'notes', 'nextDate', 'nextText', 'soldSite', 'price', 'closedAt'];
+const changedFields = (a, b) => { // qué campos cambiaron (solo los nombres: el contenido, p. ej. las notas, no se registra)
+  const out = FIELDS.filter((k) => (a[k] ?? '') !== (b[k] ?? ''));
+  if ((a.contacts || []).length !== (b.contacts || []).length) out.push('contacts');
+  return out;
+};
+// names: Map id -> nombre de las personas que pueden ser responsables (sirve también para validar el responsable).
+export function applySync(user, body, names) {
   const upserts = Array.isArray(body.upserts) ? body.upserts.slice(0, 300) : [];
   const deletes = Array.isArray(body.deletes) ? body.deletes.slice(0, 300) : [];
   const templates = Array.isArray(body.templates) ? body.templates : null;
   const replaceAll = Array.isArray(body.replaceAll) ? body.replaceAll : null;
+  const who = actorOf(user);
   return mutateDoc((doc) => {
     const now = new Date().toISOString();
-    const res = { upserts: [], deletes: [], templates: null, replaced: null };
+    const res = { upserts: [], deletes: [], templates: null, replaced: null, events: [] };
     let changed = false;
 
     if (replaceAll) {
@@ -92,9 +101,10 @@ export function applySync(user, body, validOwners) {
       doc.clients = replaceAll.slice(0, MAX_CLIENTS).map((raw) => {
         let id = validId(raw && raw.id); if (!id || seen.has(id)) id = newId(); seen.add(id);
         const c = cleanClient({ ...raw, id }, null, now);
-        c.id = id; c.owner = ownerOr(raw && raw.owner, validOwners, ''); c._v = 1; return c;
+        c.id = id; c.owner = ownerOr(raw && raw.owner, names, ''); c._v = 1; return c;
       });
       res.replaced = doc.clients.length;
+      res.events.push(ev(who, 'data.import', null, { count: res.replaced }));
       return { result: res, changed: true };
     }
 
@@ -104,20 +114,24 @@ export function applySync(user, body, validOwners) {
       if (!id) { res.upserts.push({ id: null, error: 'invalid' }); continue; }
       const prev = byId.get(id);
       if (!prev) {
-        if (!hasPerm(user, 'clients.create')) { res.upserts.push({ id, error: 'forbidden' }); continue; }
+        if (!hasPerm(user, 'clients.create')) { res.upserts.push({ id, error: 'forbidden' }); res.events.push(ev(who, 'denied.create', { id })); continue; }
         if (doc.clients.length >= MAX_CLIENTS) { res.upserts.push({ id, error: 'invalid' }); continue; }
         const c = cleanClient({ ...raw, id }, null, now);
-        c.id = id; c.owner = hasPerm(user, 'clients.assign') ? ownerOr(raw.owner, validOwners, user.id) : user.id; c._v = 1;
+        c.id = id; c.owner = hasPerm(user, 'clients.assign') ? ownerOr(raw.owner, names, user.id) : user.id; c._v = 1;
         doc.clients.push(c); byId.set(id, c); changed = true; res.upserts.push({ id, ok: true, v: 1 });
+        res.events.push(ev(who, 'client.create', { id, name: c.name }));
         continue;
       }
-      if (!canSee(user, prev)) { res.upserts.push({ id, error: 'forbidden' }); continue; }
-      if (!canEdit(user, prev)) { res.upserts.push({ id, error: 'forbidden', current: prev }); continue; }
+      if (!canSee(user, prev)) { res.upserts.push({ id, error: 'forbidden' }); res.events.push(ev(who, 'denied.update', { id, name: prev.name })); continue; }
+      if (!canEdit(user, prev)) { res.upserts.push({ id, error: 'forbidden', current: prev }); res.events.push(ev(who, 'denied.update', { id, name: prev.name })); continue; }
       if ((Number(raw._v) || 0) !== (prev._v || 0)) { res.upserts.push({ id, error: 'conflict', current: prev }); continue; }
       const c = cleanClient(raw, prev, now);
-      c.owner = hasPerm(user, 'clients.assign') && 'owner' in raw ? ownerOr(raw.owner, validOwners, prev.owner || '') : prev.owner || '';
+      c.owner = hasPerm(user, 'clients.assign') && 'owner' in raw ? ownerOr(raw.owner, names, prev.owner || '') : prev.owner || '';
       c._v = (prev._v || 0) + 1;
       doc.clients[doc.clients.indexOf(prev)] = c; byId.set(id, c); changed = true; res.upserts.push({ id, ok: true, v: c._v });
+      const fields = changedFields(prev, c), target = { id, name: c.name };
+      if (fields.length) res.events.push(ev(who, 'client.update', target, { fields, ...(fields.includes('status') ? { status: [prev.status, c.status] } : {}) }));
+      if ((prev.owner || '') !== c.owner) res.events.push(ev(who, 'client.assign', target, { from: prev.owner || '', to: c.owner, fromName: names.get(prev.owner) || '', toName: names.get(c.owner) || '' }));
     }
 
     const gone = new Set();
@@ -125,16 +139,16 @@ export function applySync(user, body, validOwners) {
       const id = validId(d && d.id), prev = byId.get(id);
       if (!id) { res.deletes.push({ id: null, error: 'invalid' }); continue; }
       if (!prev) { res.deletes.push({ id, ok: true }); continue; }
-      if (!canSee(user, prev)) { res.deletes.push({ id, error: 'forbidden' }); continue; }
-      if (!canDelete(user, prev)) { res.deletes.push({ id, error: 'forbidden', current: prev }); continue; }
+      if (!canSee(user, prev)) { res.deletes.push({ id, error: 'forbidden' }); res.events.push(ev(who, 'denied.delete', { id, name: prev.name })); continue; }
+      if (!canDelete(user, prev)) { res.deletes.push({ id, error: 'forbidden', current: prev }); res.events.push(ev(who, 'denied.delete', { id, name: prev.name })); continue; }
       if ((Number(d._v) || 0) !== (prev._v || 0)) { res.deletes.push({ id, error: 'conflict', current: prev }); continue; }
-      gone.add(id); res.deletes.push({ id, ok: true });
+      gone.add(id); res.deletes.push({ id, ok: true }); res.events.push(ev(who, 'client.delete', { id, name: prev.name }));
     }
     if (gone.size) { doc.clients = doc.clients.filter((c) => !gone.has(c.id)); changed = true; }
 
     if (templates) {
-      if (!hasPerm(user, 'templates.edit')) res.templates = 'forbidden';
-      else { doc.templates = cleanTemplates(templates); res.templates = 'ok'; changed = true; }
+      if (!hasPerm(user, 'templates.edit')) { res.templates = 'forbidden'; res.events.push(ev(who, 'denied.templates')); }
+      else { doc.templates = cleanTemplates(templates); res.templates = 'ok'; changed = true; res.events.push(ev(who, 'data.templates')); }
     }
     return { result: res, changed };
   });

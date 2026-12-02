@@ -100,6 +100,7 @@ Los permisos de cada rol están fijados en el servidor (`netlify/lib/rbac.mjs`) 
 | Usar el buscador de Google Maps | ✓ | ✓ | |
 | Editar las plantillas de mensaje | ✓ | | |
 | Gestionar usuarios | ✓ | | |
+| Ver el registro de actividad | ✓ | | |
 
 - Cada cliente tiene un **responsable**. Quien crea un cliente (a mano o desde Buscar) queda como responsable; solo un admin puede reasignarlo. Un comercial solo ve los clientes de los que es responsable.
 - Los clientes anteriores a los usuarios no tienen responsable: solo los ven Admin y Solo lectura, y un admin puede asignárselos a alguien.
@@ -113,6 +114,7 @@ Los permisos de cada rol están fijados en el servidor (`netlify/lib/rbac.mjs`) 
 - 10 intentos fallidos seguidos bloquean el acceso 15 minutos, por IP y por usuario. Los mensajes de error no revelan si un usuario existe.
 - Se guarda **cliente a cliente**, con un número de versión por registro: si dos personas editan el mismo cliente a la vez, la segunda recibe un aviso y ve la versión de la primera en vez de pisarla. Editar clientes distintos a la vez no genera conflictos. Los datos de los demás se refrescan solos cada 45 s.
 - Cada dato que llega se valida en el servidor (campos permitidos, tipos, longitudes).
+- **Registro de actividad** (Ajustes → Registro de actividad, solo admin): quién hizo qué y cuándo. Anota accesos (con el usuario y la IP, también los fallidos y los bloqueos), cambios de cuenta, altas, cambios de rol, desactivaciones, restablecimientos y bajas de usuarios, cada alta, edición, reasignación y borrado de clientes, importaciones, cambios de plantillas y los **intentos no permitidos** (alguien que se salta la interfaz). De las ediciones solo se guarda *qué campos* cambiaron; **nunca** contraseñas ni el contenido de las notas. Se guarda un documento por día en Blobs, solo se puede añadir (la web no ofrece borrarlo ni editarlo), se conserva 90 días y tiene un tope de 5.000 eventos al día. Si el registro fallara, la operación sigue y el error queda en el log de la función. Como incluye direcciones IP, avisa de ello a quien use el CRM.
 - Copia de seguridad automática **una por día** (estado anterior a la primera escritura del día), conservadas 30 días, en Blobs (`backup-AAAA-MM-DD`).
 - La web no se indexa (`noindex`) y no admite iframes.
 
@@ -126,5 +128,6 @@ Los permisos de cada rol están fijados en el servidor (`netlify/lib/rbac.mjs`) 
 ### Límites que conviene conocer
 
 - Las sesiones se guardan en el navegador (`localStorage`): quien tenga acceso a ese navegador está dentro hasta que cierre sesión o caduque. Cierra sesión en equipos compartidos.
-- No hay registro de auditoría (quién cambió qué) ni recuperación de contraseña por correo: si alguien olvida la suya, un admin la restablece desde Equipo.
+- No hay recuperación de contraseña por correo: si alguien olvida la suya, un admin la restablece desde Equipo.
+- El registro no es a prueba de quien administre el propio sitio de Netlify: esa persona podría tocar los datos fuera de la web. Protege el acceso a Netlify igual que a la contraseña de `admin`.
 - Las pruebas del control de escrituras simultáneas se hicieron contra el emulador local de Blobs; en producción se apoyan en que Netlify garantiza la atomicidad de las escrituras condicionales.

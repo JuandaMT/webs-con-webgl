@@ -95,4 +95,5 @@
     else if (await ask('¿Borrar todos los clientes de ejemplo? Los que hayas creado tú no se tocan.')) { data.clients = data.clients.filter((c) => !c.example); save(); render(); toast('Ejemplos borrados'); }
   });
   patch('render', updateDemoBar);
+  updateDemoBar(); // por si los datos ya se habían cargado antes de instalar los ajustes
 })();
