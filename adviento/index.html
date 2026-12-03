@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#1a0b14">
+<title>Calendario de adviento</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect x='6' y='6' width='52' height='52' rx='8' fill='%23a3162b'/><text x='32' y='44' font-size='34' text-anchor='middle' fill='%23f4c95d' font-family='serif'>24</text></svg>">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{"imports":{"three":"./vendor/three/build/three.module.js"}}</script>
+</head>
+<body>
+<canvas id="gl" aria-label="Calendario de adviento en 3D"></canvas>
+
+<header class="top">
+  <p class="eyebrow">Para <span id="nombre"></span></p>
+  <h1 id="titulo">Adviento</h1>
+  <p class="progreso" id="progreso" aria-live="polite"></p>
+</header>
+
+<p class="toast" id="toast" role="status" aria-live="polite"></p>
+<p class="aviso" id="aviso" hidden>Modo prueba: todos los días abiertos (no se guarda)</p>
+
+<div class="intro" id="intro">
+  <div class="intro-card">
+    <p class="eyebrow">Para <span id="nombre2"></span></p>
+    <h2>Calendario de adviento</h2>
+    <p id="bienvenida"></p>
+    <button class="btn" id="entrar" type="button">Abrir</button>
+  </div>
+</div>
+
+<div class="modal" id="modal" hidden role="dialog" aria-modal="true" aria-labelledby="mTitulo">
+  <div class="card" id="card">
+    <button class="x" id="cerrar" type="button" aria-label="Cerrar">×</button>
+    <p class="dia" id="mDia"></p>
+    <h2 id="mTitulo"></h2>
+    <div id="mCuerpo"></div>
+    <p class="firma" id="mFirma"></p>
+  </div>
+</div>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>
