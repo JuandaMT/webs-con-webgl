@@ -58,18 +58,6 @@
         "cuarto"
       ],
       "port": 5177
-    },
-    {
-      "name": "adviento",
-      "runtimeExecutable": "python3",
-      "runtimeArgs": [
-        "-m",
-        "http.server",
-        "5178",
-        "--directory",
-        "adviento"
-      ],
-      "port": 5178
     }
   ]
 }
