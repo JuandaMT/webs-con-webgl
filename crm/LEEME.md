@@ -31,6 +31,21 @@ Sin clave, todo funciona salvo el buscador (puedes añadir clientes a mano).
 - **Evolución mensual** (en el Panel): conversión de cada mes y acumulada (líneas, una sola escala) y cierres ganados/perdidos por mes (barras), hasta los últimos 12 meses. Pasa el ratón o el foco del teclado por un mes para ver el detalle, o pulsa «Tabla» para verlo como tabla. Un cierre cuenta en el mes en que marcaste el cliente como Ganado o Perdido (se guarda `closedAt`); los cierres antiguos usan la fecha del historial o, si no la hay, la de la última modificación, y se avisa. Los puntos huecos son meses con menos de 3 cierres.
 - **Lista de clientes:** ordena pulsando las cabeceras, filtra por situación (acción vencida, sin próxima acción, sin web propia) y exporta lo que ves a CSV (abre bien en Excel en español).
 
+## Versión en Railway (equipo, usuarios y roles)
+Es la misma aplicación que en Netlify (mismos usuarios, roles y registro de actividad), pero como servidor Node permanente (`railway.mjs`) con los datos en un **volumen** en lugar de Netlify Blobs.
+
+1. En Railway: **New Project → Deploy from GitHub repo** y elige este repositorio y la rama que quieras publicar.
+2. En el servicio, **Settings → Root Directory: `crm`**. Railway ejecuta `npm start` (= `node railway.mjs`) y comprueba `/healthz`.
+3. **Add Volume** (clic derecho en el lienzo o `Ctrl/Cmd+K`) y móntalo en `/data`.
+4. **Variables**:
+   - `CRM_DATA_DIR` = `/data` (obligatoria: sin ella los datos se perderían en cada despliegue)
+   - `CRM_PASSWORD` = contraseña de la cuenta de emergencia `admin`
+   - `CRM_SECRET` = 32+ caracteres aleatorios (`openssl rand -hex 32`)
+   - opcionales: `GOOGLE_MAPS_KEY`, `CRM_REGION`, `CRM_CURRENCY`, `CRM_CENTER`, `CRM_PHONE_PREFIX`…
+5. **Settings → Networking → Generate Domain**, entra con `admin` y crea al equipo desde Ajustes.
+
+Límites: usa **una sola réplica** (el volumen solo se monta en una y las escrituras simultáneas se coordinan en memoria). Las copias diarias que hace el CRM están en el mismo volumen, así que activa también las copias de seguridad del volumen en Railway o exporta el CSV de vez en cuando.
+
 ## Hoy: qué toca trabajar
 La pestaña **Hoy** (☀) ordena el día por prioridad: cobros pendientes, acciones vencidas, acciones para hoy, renovaciones próximas, seguimientos sin fecha (contactado 4 días, reunión 2, propuesta 3), mantenimiento por ofrecer y contactos nuevos hasta cumplir el **objetivo diario** (10 por defecto; se cambia con − / + y se guarda en el navegador).
 Cada tarea tiene botones para contactar (llamar, WhatsApp, correo) y para anotar el resultado en un clic (sí / nada / luego / no), o aplazar 1, 3 o 7 días. El número rojo del menú cuenta lo urgente (vencido, de hoy, cobros vencidos, renovaciones en 14 días).

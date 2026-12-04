@@ -1,7 +1,7 @@
 // Registro de actividad: quién hizo qué y cuándo. Un documento por día en Netlify Blobs (solo se añade).
 // No guarda contraseñas ni el contenido de las notas: de una edición solo se anotan los campos que cambiaron.
 // Es de mejor esfuerzo: si no se puede escribir, se anota el error en el log de la función y la operación sigue.
-import { getStore } from '@netlify/blobs';
+import { getStore } from './store.mjs';
 import { sleep } from './util.mjs';
 
 const store = () => getStore('crm-audit');

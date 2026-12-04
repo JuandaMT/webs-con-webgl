@@ -1,6 +1,6 @@
 // Datos del CRM: validación, permisos por cliente y sincronización cliente a cliente.
 // Todo lo que llega del navegador se trata como no fiable: lista blanca de campos, tipos y longitudes.
-import { getStore } from '@netlify/blobs';
+import { getStore } from './store.mjs';
 import { HttpError, sleep } from './util.mjs';
 import { newId } from './auth.mjs';
 import { ev, actorOf } from './audit.mjs';

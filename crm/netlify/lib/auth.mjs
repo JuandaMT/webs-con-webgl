@@ -1,5 +1,5 @@
 // Usuarios, contraseñas (scrypt), sesiones firmadas y límite de intentos.
-import { getStore } from '@netlify/blobs';
+import { getStore } from './store.mjs';
 import { createHash, createHmac, randomBytes, randomInt, scrypt as scryptCb, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 import { HttpError, sleep } from './util.mjs';
