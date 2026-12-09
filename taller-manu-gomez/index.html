@@ -63,6 +63,37 @@ nav button:hover::after{content:attr(data-t);position:absolute;right:22px;top:50
 @keyframes d{0%{transform:scaleY(0);transform-origin:top}50%{transform:scaleY(1);transform-origin:top}51%{transform-origin:bottom}100%{transform:scaleY(0);transform-origin:bottom}}
 .tag{position:fixed;left:clamp(20px,4vw,56px);bottom:20px;z-index:5;font-size:12px;color:#7f93bf}
 .nogl{display:none;position:fixed;inset:0;place-items:center;text-align:center;padding:30px}
+/* formulario de cita (última escena) */
+.booking{position:fixed;right:clamp(54px,6vw,96px);top:calc(50% + 24px);transform:translateY(-50%);width:min(390px,calc(100vw - 32px));max-height:calc(100vh - 110px);overflow:auto;z-index:7;
+  background:rgba(8,16,32,.9);backdrop-filter:blur(10px);border:1px solid rgba(47,123,255,.55);border-radius:16px;padding:18px 20px 16px;box-shadow:0 20px 60px rgba(0,0,0,.55);
+  opacity:0;visibility:hidden;transition:opacity .3s,visibility .3s;scrollbar-width:thin}
+.booking.show{opacity:1;visibility:visible}
+.booking h3{font:800 30px/1 'Barlow Condensed',sans-serif;text-transform:uppercase;letter-spacing:.02em}
+.booking .sub{font-size:14px;color:#9db4e6;margin:4px 0 12px}
+.booking label{display:block;font-size:12px;font-weight:500;letter-spacing:.06em;text-transform:uppercase;color:#9db4e6;margin-bottom:8px}
+.booking label em{color:var(--blue);font-style:normal}
+.booking input,.booking select,.booking textarea{display:block;width:100%;margin-top:5px;font:400 15px Barlow,sans-serif;color:#fff;background:rgba(255,255,255,.07);border:1px solid #2a3b60;border-radius:8px;padding:8px 12px;outline:0;transition:.2s;color-scheme:dark;text-transform:none;letter-spacing:0}
+.booking textarea{resize:none;height:46px;min-height:46px;max-height:140px}
+.booking select option{background:#0a1220}
+.booking input:focus,.booking select:focus,.booking textarea:focus{border-color:var(--blue);box-shadow:0 0 0 3px rgba(47,123,255,.3)}
+.booking input:user-invalid,.booking select:user-invalid{border-color:#ff6b6b}
+.booking .row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.booking .chk{display:flex;gap:9px;align-items:flex-start;text-transform:none;letter-spacing:0;font-size:13px;font-weight:400;color:#c9d6f2;line-height:1.35;margin:2px 0 12px}
+.booking .chk input{width:auto;margin:2px 0 0;flex:none;accent-color:var(--blue)}
+.booking .hp{position:absolute;left:-9999px;width:1px;height:1px;opacity:0}
+.booking button.send{width:100%;border:0;cursor:pointer;font:500 16px Barlow,sans-serif;color:#fff;background:var(--blue);padding:13px;border-radius:999px;transition:.2s}
+.booking button.send:hover:not(:disabled){background:#5b97ff;transform:translateY(-1px)}
+.booking button.send:disabled{opacity:.6;cursor:wait}
+.booking .msg{min-height:20px;margin-top:10px;font-size:13px;color:#ff9b9b}
+.booking .ok{display:none;text-align:center;padding:10px 2px}
+.booking.done .b-form{display:none}.booking.done .ok{display:block}
+.booking .ok .tick{width:58px;height:58px;margin:0 auto 12px;border-radius:50%;background:var(--blue);display:grid;place-items:center;font-size:30px}
+.booking .ok dl{margin:14px 0;text-align:left;font-size:14px;background:rgba(255,255,255,.06);border-radius:10px;padding:10px 14px}
+.booking .ok dt{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:#9db4e6;margin-top:6px}.booking .ok dd{margin:0;word-break:break-word}
+.booking .ok small{display:block;color:#7f93bf;font-size:12px;margin-bottom:12px}
+.booking .ok button{background:none;border:1px solid var(--blue);color:#fff;border-radius:999px;padding:9px 18px;font:500 14px Barlow,sans-serif;cursor:pointer}
+@media (max-width:1000px){#last-panel p,#last-panel ul{display:none}}
+@media (max-width:700px){#last-panel{display:none}.booking{right:auto;left:50%;transform:translateX(-50%);top:auto;bottom:10px;max-height:calc(100vh - 96px);padding:16px}.booking h3{font-size:26px}}
 @media (max-width:700px){.panel{bottom:90px}.veil{background:linear-gradient(0deg,rgba(6,12,24,.9),rgba(6,12,24,0) 65%)}nav{display:none}}
 @media (prefers-reduced-motion:reduce){.hint i{animation:none}}
 </style>
@@ -77,6 +108,43 @@ nav button:hover::after{content:attr(data-t);position:absolute;right:22px;top:50
 <nav id="dots" aria-label="Escenas del taller"></nav>
 <main id="panels"></main>
 <div id="hs"></div>
+<form class="booking" id="booking" novalidate aria-labelledby="b-title">
+  <div class="b-form">
+    <h3 id="b-title">Pide tu cita</h3>
+    <p class="sub">Te confirmamos por teléfono en menos de 24 h.</p>
+    <label>Nombre <em>*</em><input name="nombre" autocomplete="name" required maxlength="80"></label>
+    <div class="row">
+      <label>Teléfono <em>*</em><input name="telefono" type="tel" autocomplete="tel" inputmode="tel" required pattern="[0-9 +()\-]{9,16}" title="Un teléfono de 9 cifras, por ejemplo 600 123 456"></label>
+      <label>Email<input name="email" type="email" autocomplete="email" maxlength="120"></label>
+    </div>
+    <label>Servicio <em>*</em>
+      <select name="servicio" required>
+        <option value="">Elige un servicio…</option>
+        <option>Revisión y mecánica general</option><option>Diagnosis electrónica</option><option>Frenos y suspensión</option>
+        <option>Neumáticos y alineación</option><option>Chapa y pintura</option><option>Aire acondicionado / eléctricos</option>
+        <option>Recambios</option><option>Otro / no lo sé</option>
+      </select>
+    </label>
+    <label>Vehículo<input name="vehiculo" placeholder="Marca, modelo y matrícula" maxlength="80"></label>
+    <div class="row">
+      <label>Día preferido <em>*</em><input name="fecha" type="date" required></label>
+      <label>Franja <em>*</em><select name="franja" required><option value="manana">Mañana</option><option value="tarde">Tarde</option></select></label>
+    </div>
+    <label>Comentarios<textarea name="comentarios" maxlength="400" placeholder="Cuéntanos qué le pasa al coche"></textarea></label>
+    <input class="hp" name="web" tabindex="-1" autocomplete="off" aria-hidden="true">
+    <label class="chk"><input type="checkbox" name="privacidad" required><span>Acepto que Talleres Manu Gómez use mis datos para gestionar esta cita. <em>*</em></span></label>
+    <button class="send" type="submit">Solicitar cita</button>
+    <div class="msg" role="alert" id="b-msg"></div>
+  </div>
+  <div class="ok" role="status">
+    <div class="tick">✓</div>
+    <h3>¡Solicitud recibida!</h3>
+    <dl id="b-sum"></dl>
+    <small id="b-demo"></small>
+    <button type="button" id="b-new">Pedir otra cita</button>
+  </div>
+</form>
+
 <div class="hint" id="hint">Desliza para entrar<i></i></div>
 <div class="tag">Demo · servicios y textos de ejemplo</div>
 <div id="scroller"></div>
@@ -134,7 +202,7 @@ const HS = {
   {x:.50,y:.68,t:'Picking del pedido',d:'Preparamos tus piezas antes de que el coche entre en el taller.'},
   {x:.93,y:.56,t:'Aceites y lubricantes',d:'La viscosidad que pide tu motor, con garantía de calidad.'}],
  '10-entrega':[
-  {x:.15,y:.48,t:'Entrega de llaves',d:'Te explicamos cada intervención y te damos la factura detallada.'},
+  {x:.21,y:.41,t:'Entrega de llaves',d:'Te explicamos cada intervención y te damos la factura detallada.'},
   {x:.50,y:.60,t:'Coche limpio y revisado',d:'Lavado de cortesía y revisión final de seguridad antes de salir.'},
   {x:.50,y:.33,t:'Garantía de 2 años',d:'Mano de obra y piezas, por escrito. Si algo falla, volvemos a ello.'}]
 };
@@ -143,7 +211,7 @@ const BLUE = [0.184,0.482,1.0];   // #2f7bff
 /* ===== UI ===== */
 const panelsEl=document.getElementById('panels'), dotsEl=document.getElementById('dots');
 SCENES.forEach((s,i)=>{
-  const a=document.createElement('article');a.className='panel';a.id=i===SCENES.length-1?'cita':'s'+i;
+  const a=document.createElement('article');a.className='panel';a.id=i===SCENES.length-1?'last-panel':'s'+i;
   a.innerHTML=`<div class="n">${String(i+1).padStart(2,'0')} / ${SCENES.length} · ${s.t}</div><h2>${s.h}</h2><p>${s.p}</p><ul>${s.tags.map(t=>`<li>${t}</li>`).join('')}</ul>`;
   panelsEl.appendChild(a);
   const b=document.createElement('button');b.dataset.t=s.t;b.setAttribute('aria-label',s.t);
@@ -162,6 +230,7 @@ const panels=[...document.querySelectorAll('.panel')], dots=[...dotsEl.children]
 const maxScroll=()=>document.documentElement.scrollHeight-innerHeight;
 function goTo(i){scrollTo({top:i/(SCENES.length-1)*maxScroll(),behavior:'smooth'})}
 addEventListener('keydown',e=>{
+  if(e.target.closest&&e.target.closest('input,textarea,select,button,a'))return;   // no robar teclas a formularios ni botones
   if(['ArrowDown','ArrowRight','PageDown',' '].includes(e.key)){e.preventDefault();goTo(Math.min(SCENES.length-1,Math.round(prog)+1))}
   if(['ArrowUp','ArrowLeft','PageUp'].includes(e.key)){e.preventDefault();goTo(Math.max(0,Math.round(prog)-1))}
 });
@@ -262,11 +331,43 @@ function frame(ms){
   });
   panels.forEach((p,k)=>{const d=prog-k,a=Math.max(0,1-Math.abs(d)*2.6);
     p.style.opacity=a;p.style.transform=`translateY(${d*40}px)`;});
+  const showBk=prog>SCENES.length-1-.35;bk.classList.toggle('show',showBk);
+  if(focusForm&&prog>SCENES.length-1-.02){focusForm=false;bk.classList.contains('done')||bk.nombre.focus({preventScroll:true})}
   dots.forEach((b,k)=>b.classList.toggle('on',k===Math.round(prog)));
   hint.style.opacity=prog<.15?1:0;
   requestAnimationFrame(frame);
 }
 let blueOn=!new URLSearchParams(location.search).has('original');   // ?original para ver el naranja de Gemini
+
+/* ===== Formulario de cita ===== */
+const FORM_ENDPOINT='';   // URL que reciba un POST JSON (Formspree, Netlify Forms, tu API…). Vacío = demo: no se envía nada.
+let focusForm=false;
+const bk=document.getElementById('booking'),bmsg=document.getElementById('b-msg');
+const pad=n=>String(n).padStart(2,'0'),now=new Date();
+bk.fecha.min=`${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(now.getDate())}`;
+bk.addEventListener('submit',async e=>{
+  e.preventDefault();bmsg.textContent='';
+  if(bk.web.value)return;                                              // trampa para bots
+  const day=bk.fecha.value?new Date(bk.fecha.value+'T12:00').getDay():-1;
+  bk.fecha.setCustomValidity(day===0?'Los domingos estamos cerrados':'');
+  bk.franja.setCustomValidity(day===6&&bk.franja.value==='tarde'?'Los sábados solo abrimos por la mañana':'');
+  if(!bk.checkValidity()){bk.reportValidity();return}
+  const data=Object.fromEntries(new FormData(bk));delete data.web;
+  const btn=bk.querySelector('.send');btn.disabled=true;btn.textContent='Enviando…';
+  try{
+    if(FORM_ENDPOINT){const r=await fetch(FORM_ENDPOINT,{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify(data)});if(!r.ok)throw 0}
+    else await new Promise(r=>setTimeout(r,700));
+    const sum=document.getElementById('b-sum');sum.textContent='';
+    [['Nombre',data.nombre],['Servicio',data.servicio],['Día',`${data.fecha} · ${data.franja==='tarde'?'tarde':'mañana'}`],['Te llamamos al',data.telefono]]
+      .forEach(([k,v])=>{const dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=k;dd.textContent=v;sum.append(dt,dd)});
+    document.getElementById('b-demo').textContent=FORM_ENDPOINT?'':'Demo: los datos no se han enviado a ningún sitio.';
+    bk.classList.add('done');
+  }catch{bmsg.textContent='No hemos podido enviar la solicitud. Llámanos o inténtalo de nuevo en un momento.'}
+  btn.disabled=false;btn.textContent='Solicitar cita';
+});
+['fecha','franja'].forEach(n=>bk[n].addEventListener('input',()=>{bk.fecha.setCustomValidity('');bk.franja.setCustomValidity('')}));
+document.getElementById('b-new').onclick=()=>{bk.reset();bk.classList.remove('done')};
+document.querySelector('.cta').addEventListener('click',e=>{e.preventDefault();goTo(SCENES.length-1);focusForm=true});
 requestAnimationFrame(frame);
 </script>
 </body>
