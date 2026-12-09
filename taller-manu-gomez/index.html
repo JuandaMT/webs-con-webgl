@@ -32,7 +32,27 @@ header{position:fixed;top:0;left:0;right:0;display:flex;justify-content:space-be
 .panel p{font-size:clamp(16px,1.5vw,19px);line-height:1.5;color:#c9d6f2;max-width:46ch}
 .panel ul{list-style:none;padding:0;margin-top:14px;display:flex;flex-wrap:wrap;gap:8px}
 .panel li{font-size:13px;font-weight:500;padding:6px 12px;border:1px solid rgba(47,123,255,.6);border-radius:999px;background:rgba(47,123,255,.14)}
-.panel.on{pointer-events:auto}
+/* puntos interactivos */
+#hs{position:fixed;inset:0;z-index:6;pointer-events:none}
+.hs{position:absolute;left:0;top:0;width:34px;height:34px;margin:-17px 0 0 -17px;border:0;padding:0;background:none;cursor:pointer;pointer-events:auto;
+  opacity:0;visibility:hidden;transition:opacity .35s;font-family:inherit;color:#fff;will-change:transform}
+.hs.show{opacity:1;visibility:visible}
+.hs .dot{position:absolute;inset:7px;border-radius:50%;background:var(--blue);display:grid;place-items:center;font:800 15px/1 'Barlow Condensed',sans-serif;box-shadow:0 0 0 2px rgba(255,255,255,.85),0 4px 18px rgba(0,0,0,.5);transition:transform .2s}
+.hs .dot::after{content:'+';transition:transform .25s}
+.hs .ring{position:absolute;inset:0;border-radius:50%;border:2px solid var(--blue);animation:pulse 2.2s ease-out infinite}
+@keyframes pulse{0%{transform:scale(.55);opacity:.95}100%{transform:scale(1.7);opacity:0}}
+.hs:hover .dot,.hs:focus-visible .dot,.hs.open .dot{transform:scale(1.15)}
+.hs.open .dot::after{transform:rotate(45deg)}
+.hs .card{position:absolute;top:50%;left:44px;width:230px;transform:translateY(-50%) translateX(-6px);text-align:left;
+  background:rgba(8,16,32,.92);backdrop-filter:blur(8px);border:1px solid rgba(47,123,255,.55);border-radius:12px;padding:12px 14px;
+  opacity:0;pointer-events:none;transition:.22s;box-shadow:0 12px 32px rgba(0,0,0,.45)}
+.hs.flip .card{left:auto;right:44px;transform:translateY(-50%) translateX(6px)}
+.hs .card b{display:block;font:800 19px/1.1 'Barlow Condensed',sans-serif;letter-spacing:.03em;text-transform:uppercase;color:#fff;margin-bottom:4px}
+.hs .card span{display:block;font-size:14px;line-height:1.4;color:#c9d6f2;font-weight:400}
+.hs:hover .card,.hs:focus-visible .card,.hs.open .card{opacity:1;transform:translateY(-50%)}
+.hs:hover,.hs.open,.hs:focus-visible{z-index:2}
+@media (hover:none){.hs:hover .card{opacity:0}.hs.open .card{opacity:1}}
+@media (max-width:700px){.hs .card{width:190px}}
 /* navegación lateral */
 nav{position:fixed;right:clamp(14px,2.4vw,34px);top:50%;transform:translateY(-50%);z-index:5;display:flex;flex-direction:column;gap:12px}
 nav button{width:11px;height:11px;border-radius:50%;border:1.5px solid rgba(255,255,255,.7);background:transparent;cursor:pointer;padding:0;transition:.25s;position:relative}
@@ -56,6 +76,7 @@ nav button:hover::after{content:attr(data-t);position:absolute;right:22px;top:50
 </header>
 <nav id="dots" aria-label="Escenas del taller"></nav>
 <main id="panels"></main>
+<div id="hs"></div>
 <div class="hint" id="hint">Desliza para entrar<i></i></div>
 <div class="tag">Demo · servicios y textos de ejemplo</div>
 <div id="scroller"></div>
@@ -75,6 +96,48 @@ const SCENES = [
  {img:'09-recambios', t:'Recambios',      h:'Recambios en 24 horas', p:'Almacén propio con las referencias más habituales. Piezas originales o equivalentes de calidad, tú eliges.', tags:['Original / equivalente','Entrega en 24 h','Garantía de pieza']},
  {img:'10-entrega',   t:'Entrega',        h:'Entrega y garantía', p:'Tu coche listo, limpio y con 2 años de garantía por escrito. Así acaba la visita… y empieza tu confianza.', tags:['2 años de garantía','Coche lavado','Seguimiento por WhatsApp'], last:true}
 ];
+/* Puntos interactivos: x,y en fracción de la imagen (0-1, y desde arriba). La profundidad se lee del mapa. */
+const HS = {
+ '01-fachada':[
+  {x:.50,y:.55,t:'Abierto de lunes a sábado',d:'L-V 8:30–19:30 · S 9:00–13:00. Sin cita para revisiones rápidas.'},
+  {x:.20,y:.88,t:'Aparcamiento gratuito',d:'Plazas para clientes junto a la puerta, sin tarifa.'}],
+ '02-recepcion':[
+  {x:.50,y:.68,t:'Recepción con el cliente',d:'Revisamos el coche contigo y anotamos el estado con fotos antes de empezar.'},
+  {x:.07,y:.35,t:'Tienda de neumáticos y aceites',d:'Marcas de primera línea y gama económica, con precio visible.'},
+  {x:.88,y:.68,t:'Sala de espera',d:'Wifi, café y vistas al taller por si prefieres esperar.'}],
+ '03-diagnosis':[
+  {x:.28,y:.40,t:'Pantallas de análisis',d:'Gráficas en tiempo real de sensores y señales eléctricas.'},
+  {x:.35,y:.63,t:'Tablet de diagnosis multimarca',d:'Lee averías y borra códigos en cualquier marca, con datos actualizados.'},
+  {x:.50,y:.65,t:'Conexión directa al coche',d:'Conectamos por OBD y verificamos la avería antes de cambiar piezas.'}],
+ '04-mecanica':[
+  {x:.50,y:.42,t:'Elevador de dos columnas',d:'Acceso total por debajo: aceite, escape, transmisión y bajos.'},
+  {x:.50,y:.63,t:'Panel de herramientas',d:'Herramienta calibrada y ordenada. Cada llave, en su sitio.'},
+  {x:.90,y:.62,t:'Puestos de trabajo',d:'Bancos con aire, corriente y herramienta propia para cada mecánico.'}],
+ '05-frenos':[
+  {x:.42,y:.61,t:'Disco y pinza de freno',d:'Medimos espesor y desgaste y sustituimos solo lo necesario.'},
+  {x:.41,y:.51,t:'Amortiguador y suspensión',d:'Comprobamos amortiguadores, muelles y rótulas con el coche en el aire.'},
+  {x:.72,y:.69,t:'Llaves dinamométricas',d:'Apriete al par exacto del fabricante, siempre.'}],
+ '06-neumaticos':[
+  {x:.10,y:.60,t:'Desmontadora',d:'Montaje sin dañar llantas, también perfil bajo y runflat.'},
+  {x:.50,y:.33,t:'Alineación 3D',d:'Cámaras y sensores en las ruedas: ángulos medidos al milímetro.'},
+  {x:.77,y:.45,t:'Stock de neumáticos',d:'Medidas habituales en almacén; el resto, en 24 horas.'}],
+ '07-pintura':[
+  {x:.39,y:.45,t:'Comparador de color',d:'Igualamos el tono del coche con muestra y espectrofotómetro.'},
+  {x:.50,y:.60,t:'Preparación y enmascarado',d:'Lijado, imprimación y enmascarado limpio antes de pintar.'},
+  {x:.76,y:.58,t:'Pistola de pintura',d:'Barnizado y secado al horno para un acabado de fábrica.'}],
+ '08-clima-ev':[
+  {x:.13,y:.60,t:'Recarga de aire acondicionado',d:'Recuperamos el gas, comprobamos fugas y higienizamos el circuito.'},
+  {x:.29,y:.52,t:'Punto de carga',d:'Probamos carga y comunicación en híbridos y eléctricos.'},
+  {x:.90,y:.62,t:'Baterías y alta tensión',d:'Test de batería de arranque y revisión de alta tensión con personal certificado.'}],
+ '09-recambios':[
+  {x:.20,y:.50,t:'Filtros y bujías',d:'Referencias de mayor rotación siempre en stock.'},
+  {x:.50,y:.68,t:'Picking del pedido',d:'Preparamos tus piezas antes de que el coche entre en el taller.'},
+  {x:.93,y:.56,t:'Aceites y lubricantes',d:'La viscosidad que pide tu motor, con garantía de calidad.'}],
+ '10-entrega':[
+  {x:.15,y:.48,t:'Entrega de llaves',d:'Te explicamos cada intervención y te damos la factura detallada.'},
+  {x:.50,y:.60,t:'Coche limpio y revisado',d:'Lavado de cortesía y revisión final de seguridad antes de salir.'},
+  {x:.50,y:.33,t:'Garantía de 2 años',d:'Mano de obra y piezas, por escrito. Si algo falla, volvemos a ello.'}]
+};
 const BLUE = [0.184,0.482,1.0];   // #2f7bff
 
 /* ===== UI ===== */
@@ -86,6 +149,15 @@ SCENES.forEach((s,i)=>{
   const b=document.createElement('button');b.dataset.t=s.t;b.setAttribute('aria-label',s.t);
   b.onclick=()=>goTo(i);dotsEl.appendChild(b);
 });
+const hsEl=document.getElementById('hs'),hsList=[];     // [{i,btn,x,y,dv}]
+SCENES.forEach((sc,i)=>(HS[sc.img]||[]).forEach(h=>{
+  const b=document.createElement('button');b.className='hs';b.setAttribute('aria-label',h.t);b.tabIndex=-1;
+  b.innerHTML=`<span class="ring"></span><span class="dot"></span><span class="card"><b>${h.t}</b><span>${h.d}</span></span>`;
+  b.onclick=e=>{e.stopPropagation();const o=b.classList.contains('open');hsList.forEach(k=>k.btn.classList.remove('open'));if(!o)b.classList.add('open')};
+  hsEl.appendChild(b);hsList.push({i,btn:b,x:h.x,y:h.y,dv:.45});
+}));
+addEventListener('click',()=>hsList.forEach(k=>k.btn.classList.remove('open')));
+addEventListener('keydown',e=>{if(e.key==='Escape')hsList.forEach(k=>k.btn.classList.remove('open'))});
 const panels=[...document.querySelectorAll('.panel')], dots=[...dotsEl.children], hint=document.getElementById('hint');
 const maxScroll=()=>document.documentElement.scrollHeight-innerHeight;
 function goTo(i){scrollTo({top:i/(SCENES.length-1)*maxScroll(),behavior:'smooth'})}
@@ -148,11 +220,14 @@ function mk(img,i){const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);gl
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
   tex[i]=t;sizes[i]=[img.naturalWidth,img.naturalHeight];loaded++;}
+function readDepth(img,i){   // la profundidad en cada punto de la escena, para que siga el paralaje
+  try{const c=document.createElement('canvas');c.width=img.naturalWidth;c.height=img.naturalHeight;const g=c.getContext('2d');g.drawImage(img,0,0);
+    hsList.filter(k=>k.i===i).forEach(k=>{const px=g.getImageData(Math.min(c.width-1,k.x*c.width|0),Math.min(c.height-1,k.y*c.height|0),1,1).data;k.dv=px[0]/255})}catch(e){}}
 function mkD(img,i){const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,gl.RGB,gl.UNSIGNED_BYTE,img);
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);dtex[i]=t;}
 SCENES.forEach((s,i)=>{const im=new Image();im.onload=()=>mk(im,i);im.src=`img/${s.img}.jpg`;
-  const dm=new Image();dm.onload=()=>mkD(dm,i);dm.src=`depth/${s.img}.png`});
+  const dm=new Image();dm.onload=()=>{mkD(dm,i);readDepth(dm,i)};dm.src=`depth/${s.img}.png`});
 
 function resize(){const d=Math.min(devicePixelRatio||1,2);cv.width=innerWidth*d;cv.height=innerHeight*d;gl.viewport(0,0,cv.width,cv.height);gl.uniform2f(u.res,cv.width,cv.height)}
 addEventListener('resize',resize);resize();
@@ -173,8 +248,20 @@ function frame(ms){
     gl.uniform2f(u.mouse,smx,smy);gl.uniform1f(u.t,t);gl.uniform1f(u.time,ms/1000);gl.uniform1f(u.blueAmt,blueOn?1:0);
     gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
   }
+  const near=Math.round(prog),calm=Math.abs(prog-near)<.07&&sizes[near];
+  const cx=smx+Math.sin(ms/1000*.45)*.22,cy=smy+Math.cos(ms/1000*.33)*.22,W=innerWidth,Hh=innerHeight;
+  hsList.forEach(k=>{
+    let ok=false;
+    if(calm&&k.i===near){
+      const [iw,ih]=sizes[near],ra=W/Hh,ri=iw/ih,sx=ra>ri?1:ra/ri,sy=ra>ri?ri/ra:1;   // misma ecuación que el shader
+      const qx=(k.x-.5)/sx+.5,qy=((1-k.y)-.5)/sy+.5,vx=qx-cx*(k.dv-.42)*.05,vy=qy-cy*(k.dv-.42)*.05;
+      const X=vx*W,Y=(1-vy)*Hh;ok=X>24&&X<W-24&&Y>70&&Y<Hh-24;
+      if(ok){k.btn.style.transform=`translate(${X}px,${Y}px)`;k.btn.classList.toggle('flip',X>W*.58)}
+    }
+    k.btn.classList.toggle('show',ok);k.btn.tabIndex=ok?0:-1;if(!ok)k.btn.classList.remove('open');
+  });
   panels.forEach((p,k)=>{const d=prog-k,a=Math.max(0,1-Math.abs(d)*2.6);
-    p.style.opacity=a;p.style.transform=`translateY(${d*40}px)`;p.classList.toggle('on',a>.6)});
+    p.style.opacity=a;p.style.transform=`translateY(${d*40}px)`;});
   dots.forEach((b,k)=>b.classList.toggle('on',k===Math.round(prog)));
   hint.style.opacity=prog<.15?1:0;
   requestAnimationFrame(frame);
