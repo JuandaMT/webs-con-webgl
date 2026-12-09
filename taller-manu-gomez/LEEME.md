@@ -4,7 +4,8 @@ Tour por el taller con 10 imágenes generadas con Gemini. WebGL puro, sin depend
 
     python3 -m http.server 5180 --directory taller-manu-gomez
 
-- **Efecto:** al hacer scroll la cámara "avanza" hacia el punto de fuga (zoom + desenfoque radial en un shader) y se funde con la siguiente escena. Por eso todas las imágenes llevan el punto de fuga centrado.
+- **Efecto:** al hacer scroll la cámara "avanza" hacia el punto de fuga y se funde con la siguiente escena. Cada píxel se mueve según su profundidad (`depth/*.png`, blanco = cerca), así que lo cercano pasa más rápido que lo lejano. El ratón y un balanceo suave mueven la cámara en lateral con paralaje real. Todas las imágenes llevan el punto de fuga centrado.
+- **Mapas de profundidad:** `python3 -I tools/make_depth.py <modelo.onnx>` los regenera con Depth Anything V2 small (la URL del modelo está en el script). Si cambias una imagen, vuelve a lanzarlo.
 - **Azul de marca:** las fotos tienen acentos naranja; el shader los vira a azul (`brand()` en el fragment shader). `?original` en la URL muestra el naranja original.
 - **Textos y servicios:** array `SCENES` en `index.html` (son inventados, de ejemplo). Colores: `--blue` y `BLUE`.
 - **Imágenes:** `img/`, orden = orden del recorrido.
