@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Talleres Manu Gómez · Tour del taller (demo)</title>
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#0a1220">
+<style>
+@font-face{font-family:'Barlow Condensed';font-weight:800;font-display:swap;src:url(fonts/BarlowCondensed-800-latin.woff2) format('woff2')}
+@font-face{font-family:'Barlow';font-weight:400;font-display:swap;src:url(fonts/Barlow-400-latin.woff2) format('woff2')}
+@font-face{font-family:'Barlow';font-weight:500;font-display:swap;src:url(fonts/Barlow-500-latin.woff2) format('woff2')}
+:root{--blue:#2f7bff;--blue-d:#0b3fa8;--ink:#0a1220;--txt:#e9f0ff}
+*{box-sizing:border-box;margin:0}
+html{background:var(--ink)}
+body{font-family:Barlow,system-ui,sans-serif;color:var(--txt);overflow-x:hidden}
+#gl{position:fixed;inset:0;width:100%;height:100%;display:block}
+#scroller{height:1100vh} /* 10 escenas => 9 transiciones + margen */
+/* velo para legibilidad del texto */
+.veil{position:fixed;inset:0;pointer-events:none;
+  background:linear-gradient(90deg,rgba(6,12,24,.78) 0%,rgba(6,12,24,.45) 34%,rgba(6,12,24,0) 60%),
+             linear-gradient(0deg,rgba(6,12,24,.65),rgba(6,12,24,0) 28%)}
+header{position:fixed;top:0;left:0;right:0;display:flex;justify-content:space-between;align-items:center;padding:22px clamp(20px,4vw,56px);z-index:5}
+.logo{font:800 26px/1 'Barlow Condensed',sans-serif;letter-spacing:.06em;text-transform:uppercase}
+.logo b{color:var(--blue)}
+.cta{font-weight:500;color:#fff;background:var(--blue);padding:11px 20px;border-radius:999px;text-decoration:none;font-size:15px;transition:.2s}
+.cta:hover{background:#5b97ff;transform:translateY(-1px)}
+/* paneles de texto */
+.panel{position:fixed;left:clamp(20px,4vw,56px);bottom:clamp(64px,14vh,130px);max-width:min(520px,86vw);z-index:4;opacity:0;pointer-events:none;will-change:opacity,transform}
+.panel .n{font:800 15px 'Barlow Condensed',sans-serif;letter-spacing:.25em;color:var(--blue);text-transform:uppercase}
+.panel h2{font:800 clamp(44px,7vw,92px)/.92 'Barlow Condensed',sans-serif;text-transform:uppercase;margin:8px 0 14px}
+.panel p{font-size:clamp(16px,1.5vw,19px);line-height:1.5;color:#c9d6f2;max-width:46ch}
+.panel ul{list-style:none;padding:0;margin-top:14px;display:flex;flex-wrap:wrap;gap:8px}
+.panel li{font-size:13px;font-weight:500;padding:6px 12px;border:1px solid rgba(47,123,255,.6);border-radius:999px;background:rgba(47,123,255,.14)}
+.panel.on{pointer-events:auto}
+/* navegación lateral */
+nav{position:fixed;right:clamp(14px,2.4vw,34px);top:50%;transform:translateY(-50%);z-index:5;display:flex;flex-direction:column;gap:12px}
+nav button{width:11px;height:11px;border-radius:50%;border:1.5px solid rgba(255,255,255,.7);background:transparent;cursor:pointer;padding:0;transition:.25s;position:relative}
+nav button.on{background:var(--blue);border-color:var(--blue);transform:scale(1.35)}
+nav button:hover::after{content:attr(data-t);position:absolute;right:22px;top:50%;transform:translateY(-50%);white-space:nowrap;font-size:13px;background:rgba(6,12,24,.9);padding:4px 10px;border-radius:6px}
+.hint{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:5;font-size:13px;letter-spacing:.2em;text-transform:uppercase;color:#9db4e6;transition:opacity .4s}
+.hint i{display:block;width:1px;height:26px;margin:8px auto 0;background:linear-gradient(var(--blue),transparent);animation:d 1.6s infinite}
+@keyframes d{0%{transform:scaleY(0);transform-origin:top}50%{transform:scaleY(1);transform-origin:top}51%{transform-origin:bottom}100%{transform:scaleY(0);transform-origin:bottom}}
+.tag{position:fixed;left:clamp(20px,4vw,56px);bottom:20px;z-index:5;font-size:12px;color:#7f93bf}
+.nogl{display:none;position:fixed;inset:0;place-items:center;text-align:center;padding:30px}
+@media (max-width:700px){.panel{bottom:90px}.veil{background:linear-gradient(0deg,rgba(6,12,24,.9),rgba(6,12,24,0) 65%)}nav{display:none}}
+@media (prefers-reduced-motion:reduce){.hint i{animation:none}}
+</style>
+</head>
+<body>
+<canvas id="gl" aria-hidden="true"></canvas>
+<div class="veil"></div>
+<header>
+  <div class="logo">Manu <b>Gómez</b> · Talleres</div>
+  <a class="cta" href="#cita">Pedir cita</a>
+</header>
+<nav id="dots" aria-label="Escenas del taller"></nav>
+<main id="panels"></main>
+<div class="hint" id="hint">Desliza para entrar<i></i></div>
+<div class="tag">Demo · servicios y textos de ejemplo</div>
+<div id="scroller"></div>
+<noscript><p style="position:fixed;inset:0;display:grid;place-items:center">Esta demo necesita JavaScript.</p></noscript>
+
+<script>
+/* ===== Contenido del tour (editable) ===== */
+const SCENES = [
+ {img:'01-fachada',   t:'Fachada',        h:'Bienvenido a Talleres Manu Gómez', p:'Más de 25 años cuidando de tu coche. Pasa, te enseñamos cómo trabajamos.', tags:['Taller multimarca','Atención personal']},
+ {img:'02-recepcion', t:'Recepción',      h:'Cita previa y presupuesto cerrado', p:'Te recibimos, revisamos tu coche contigo y te damos el precio antes de tocar nada. Sin sorpresas.', tags:['Cita online','Presupuesto en 24 h','Coche de cortesía']},
+ {img:'03-diagnosis', t:'Diagnosis',      h:'Diagnosis electrónica', p:'Equipos multimarca para leer averías, sensores y centralitas. Encontramos el fallo real, no el más caro.', tags:['Luz de avería','Lectura OBD','Programación ECU']},
+ {img:'04-mecanica',  t:'Mecánica',       h:'Mecánica general', p:'Aceite, filtros, distribución, embrague, escape y revisión pre-ITV. Mantenimiento oficial sin perder la garantía.', tags:['Cambio de aceite','Distribución','Pre-ITV']},
+ {img:'05-frenos',    t:'Frenos',         h:'Frenos y suspensión', p:'Discos, pastillas, amortiguadores y rótulas. Tu seguridad es lo último en lo que se ahorra.', tags:['Discos y pastillas','Amortiguadores','Dirección']},
+ {img:'06-neumaticos',t:'Neumáticos',     h:'Neumáticos y alineación 3D', p:'Montaje, equilibrado y alineación láser. Desgaste parejo, menos consumo y mejor agarre.', tags:['Montaje','Equilibrado','Alineación 3D']},
+ {img:'07-pintura',   t:'Chapa y pintura',h:'Chapa y pintura', p:'Cabina de pintura al horno y comparador de color. Quitamos el golpe y no se nota dónde estaba.', tags:['Golpes y rayones','Pintura al horno','Tramitación de seguros']},
+ {img:'08-clima-ev',  t:'Clima y eléctricos', h:'Aire acondicionado y eléctricos', p:'Recarga de gas, higienización y baterías. También híbridos y eléctricos, con personal certificado.', tags:['Aire acondicionado','Baterías','Híbridos y EV']},
+ {img:'09-recambios', t:'Recambios',      h:'Recambios en 24 horas', p:'Almacén propio con las referencias más habituales. Piezas originales o equivalentes de calidad, tú eliges.', tags:['Original / equivalente','Entrega en 24 h','Garantía de pieza']},
+ {img:'10-entrega',   t:'Entrega',        h:'Entrega y garantía', p:'Tu coche listo, limpio y con 2 años de garantía por escrito. Así acaba la visita… y empieza tu confianza.', tags:['2 años de garantía','Coche lavado','Seguimiento por WhatsApp'], last:true}
+];
+const BLUE = [0.184,0.482,1.0];   // #2f7bff
+
+/* ===== UI ===== */
+const panelsEl=document.getElementById('panels'), dotsEl=document.getElementById('dots');
+SCENES.forEach((s,i)=>{
+  const a=document.createElement('article');a.className='panel';a.id=i===SCENES.length-1?'cita':'s'+i;
+  a.innerHTML=`<div class="n">${String(i+1).padStart(2,'0')} / ${SCENES.length} · ${s.t}</div><h2>${s.h}</h2><p>${s.p}</p><ul>${s.tags.map(t=>`<li>${t}</li>`).join('')}</ul>`;
+  panelsEl.appendChild(a);
+  const b=document.createElement('button');b.dataset.t=s.t;b.setAttribute('aria-label',s.t);
+  b.onclick=()=>goTo(i);dotsEl.appendChild(b);
+});
+const panels=[...document.querySelectorAll('.panel')], dots=[...dotsEl.children], hint=document.getElementById('hint');
+const maxScroll=()=>document.documentElement.scrollHeight-innerHeight;
+function goTo(i){scrollTo({top:i/(SCENES.length-1)*maxScroll(),behavior:'smooth'})}
+addEventListener('keydown',e=>{
+  if(['ArrowDown','ArrowRight','PageDown',' '].includes(e.key)){e.preventDefault();goTo(Math.min(SCENES.length-1,Math.round(prog)+1))}
+  if(['ArrowUp','ArrowLeft','PageUp'].includes(e.key)){e.preventDefault();goTo(Math.max(0,Math.round(prog)-1))}
+});
+
+/* ===== WebGL ===== */
+const cv=document.getElementById('gl');
+const gl=cv.getContext('webgl',{antialias:false,alpha:false,powerPreference:'high-performance'});
+const VS=`attribute vec2 p;varying vec2 v;void main(){v=p*.5+.5;gl_Position=vec4(p,0.,1.);}`;
+/* Dolly: la escena actual avanza hacia el punto de fuga (zoom + desenfoque radial) y se funde con la siguiente,
+   que llega desde "más cerca". Todas las fotos tienen el punto de fuga centrado, por eso encaja. */
+const FS=`precision highp float;varying vec2 v;
+uniform sampler2D A,B;uniform vec2 res,imgA,imgB,mouse;uniform float t,time,blueAmt,vig;uniform vec3 blue;
+vec2 cover(vec2 uv,vec2 img){float ra=res.x/res.y,ri=img.x/img.y;vec2 s=ra>ri?vec2(1.,ri/ra):vec2(ra/ri,1.);return (uv-.5)*s+.5;}
+vec3 rgb2hsv(vec3 c){vec4 K=vec4(0.,-1./3.,2./3.,-1.);vec4 p=mix(vec4(c.bg,K.wz),vec4(c.gb,K.xy),step(c.b,c.g));vec4 q=mix(vec4(p.xyw,c.r),vec4(c.r,p.yzx),step(p.x,c.r));float d=q.x-min(q.w,q.y);return vec3(abs(q.z+(q.w-q.y)/(6.*d+1e-10)),d/(q.x+1e-10),q.x);}
+vec3 hsv2rgb(vec3 c){vec3 p=abs(fract(c.xxx+vec3(1.,2./3.,1./3.))*6.-3.);return c.z*mix(vec3(1.),clamp(p-1.,0.,1.),c.y);}
+vec3 brand(vec3 c){ /* naranja -> azul de marca */
+  vec3 h=rgb2hsv(c);
+  float m=smoothstep(.01,.03,h.x)*(1.-smoothstep(.12,.16,h.x))*smoothstep(.30,.50,h.y)*smoothstep(.2,.4,h.z);
+  vec3 b=hsv2rgb(vec3(.612,h.y*.95,h.z*.97));
+  return mix(c,b,m*blueAmt);}
+vec3 tap(sampler2D tx,vec2 uv,vec2 img,float zoom,vec2 off,float blur){
+  vec3 acc=vec3(0.);float w=0.;
+  for(int i=0;i<16;i++){float k=float(i)/15.;float z=zoom*(1.+blur*k*.045);
+    vec2 u=(uv-.5)/z+.5+off;u=cover(u,img);
+    acc+=texture2D(tx,clamp(u,0.,1.)).rgb;w+=1.;}
+  return acc/w;}
+void main(){
+  float e=t*t*(3.-2.*t);                 // ease
+  float speed=sin(3.14159*t);            // más desenfoque a mitad de viaje
+  vec2 off=mouse*.012;
+  vec3 a=tap(A,v,imgA,1.03+e*1.35,off*(1.-e),speed*2.2);
+  vec3 b=tap(B,v,imgB,1.03+(1.-e)*-.0+ (1.-e)*.35,off,speed*1.6);
+  float mixk=smoothstep(.30,.80,t);
+  vec3 c=mix(a,b,mixk);
+  c=brand(c);
+  c+=speed*.05*vec3(.4,.6,1.);           // destello azul del "túnel"
+  float d=distance(v,vec2(.5));c*=1.-vig*d*d*.9;
+  gl_FragColor=vec4(c,1.);}`;
+function sh(type,src){const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw gl.getShaderInfoLog(s);return s}
+const pr=gl.createProgram();gl.attachShader(pr,sh(gl.VERTEX_SHADER,VS));gl.attachShader(pr,sh(gl.FRAGMENT_SHADER,FS));gl.linkProgram(pr);gl.useProgram(pr);
+const buf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);
+const loc=gl.getAttribLocation(pr,'p');gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,2,gl.FLOAT,false,0,0);
+const U=n=>gl.getUniformLocation(pr,n);
+const u={A:U('A'),B:U('B'),res:U('res'),imgA:U('imgA'),imgB:U('imgB'),mouse:U('mouse'),t:U('t'),time:U('time'),blueAmt:U('blueAmt'),vig:U('vig'),blue:U('blue')};
+gl.uniform1i(u.A,0);gl.uniform1i(u.B,1);gl.uniform3fv(u.blue,BLUE);gl.uniform1f(u.vig,.55);
+
+const tex=[],sizes=[];let loaded=0;
+function mk(img,i){const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,gl.RGB,gl.UNSIGNED_BYTE,img);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+  tex[i]=t;sizes[i]=[img.naturalWidth,img.naturalHeight];loaded++;}
+SCENES.forEach((s,i)=>{const im=new Image();im.onload=()=>mk(im,i);im.src=`img/${s.img}.jpg`});
+
+function resize(){const d=Math.min(devicePixelRatio||1,2);cv.width=innerWidth*d;cv.height=innerHeight*d;gl.viewport(0,0,cv.width,cv.height);gl.uniform2f(u.res,cv.width,cv.height)}
+addEventListener('resize',resize);resize();
+let mx=0,my=0,smx=0,smy=0;addEventListener('pointermove',e=>{mx=e.clientX/innerWidth*2-1;my=-(e.clientY/innerHeight*2-1)});
+
+let prog=0,target=0,last=0;
+function frame(ms){
+  const dt=Math.min(.1,(ms-last)/1000||.016);last=ms;
+  target=maxScroll()>0?scrollY/maxScroll()*(SCENES.length-1):0;
+  prog+=(target-prog)*(1-Math.exp(-dt*6));                       // inercia suave
+  smx+=(mx-smx)*(1-Math.exp(-dt*3));smy+=(my-smy)*(1-Math.exp(-dt*3));
+  const i=Math.min(SCENES.length-2,Math.max(0,Math.floor(prog))), t=Math.min(1,Math.max(0,prog-i));
+  if(tex[i]&&tex[i+1]){
+    gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,tex[i]);
+    gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,tex[i+1]);
+    gl.uniform2f(u.imgA,...sizes[i]);gl.uniform2f(u.imgB,...sizes[i+1]);
+    gl.uniform2f(u.mouse,smx,smy);gl.uniform1f(u.t,t);gl.uniform1f(u.time,ms/1000);gl.uniform1f(u.blueAmt,blueOn?1:0);
+    gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
+  }
+  panels.forEach((p,k)=>{const d=prog-k,a=Math.max(0,1-Math.abs(d)*2.6);
+    p.style.opacity=a;p.style.transform=`translateY(${d*40}px)`;p.classList.toggle('on',a>.6)});
+  dots.forEach((b,k)=>b.classList.toggle('on',k===Math.round(prog)));
+  hint.style.opacity=prog<.15?1:0;
+  requestAnimationFrame(frame);
+}
+let blueOn=!new URLSearchParams(location.search).has('original');   // ?original para ver el naranja de Gemini
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
