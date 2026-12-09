@@ -6,6 +6,9 @@
 <title>Talleres Manu Gómez · Tour del taller (demo)</title>
 <meta name="robots" content="noindex, nofollow">
 <meta name="theme-color" content="#0a1220">
+<link rel="preload" as="image" href="img/01-fachada.webp" type="image/webp">
+<link rel="preload" as="image" href="depth/01-fachada.webp" type="image/webp">
+<script>document.documentElement.classList.add('loading')</script>
 <style>
 @font-face{font-family:'Barlow Condensed';font-weight:800;font-display:swap;src:url(fonts/BarlowCondensed-800-latin.woff2) format('woff2')}
 @font-face{font-family:'Barlow';font-weight:400;font-display:swap;src:url(fonts/Barlow-400-latin.woff2) format('woff2')}
@@ -63,6 +66,25 @@ nav button:hover::after{content:attr(data-t);position:absolute;right:22px;top:50
 @keyframes d{0%{transform:scaleY(0);transform-origin:top}50%{transform:scaleY(1);transform-origin:top}51%{transform-origin:bottom}100%{transform:scaleY(0);transform-origin:bottom}}
 .tag{position:fixed;left:clamp(20px,4vw,56px);bottom:20px;z-index:5;font-size:12px;color:#7f93bf}
 .nogl{display:none;position:fixed;inset:0;place-items:center;text-align:center;padding:30px}
+/* pantalla de carga */
+html.loading,html.loading body{overflow:hidden;height:100%}
+#loader{position:fixed;inset:0;z-index:100;display:grid;place-items:center;text-align:center;padding:24px;
+  background:radial-gradient(ellipse at 50% 40%,#10234a 0%,var(--ink) 62%);transition:opacity .7s ease,visibility .7s}
+#loader.gone{opacity:0;visibility:hidden;pointer-events:none}
+#loader .in{width:min(360px,80vw)}
+#loader .lg{font:800 clamp(34px,7vw,50px)/1 'Barlow Condensed',sans-serif;letter-spacing:.06em;text-transform:uppercase}
+#loader .lg b{color:var(--blue)}
+#loader .tg{margin:8px 0 34px;font-size:14px;letter-spacing:.2em;text-transform:uppercase;color:#9db4e6}
+#loader .wheel{width:64px;height:64px;margin:0 auto 26px;border-radius:50%;border:5px solid rgba(255,255,255,.12);border-top-color:var(--blue);animation:spin 1s linear infinite;position:relative}
+#loader .wheel::after{content:'';position:absolute;inset:14px;border-radius:50%;border:3px solid rgba(255,255,255,.12);border-bottom-color:var(--blue);animation:spin 1.6s linear infinite reverse}
+@keyframes spin{to{transform:rotate(360deg)}}
+#loader .bar{height:3px;border-radius:3px;background:rgba(255,255,255,.12);overflow:hidden}
+#loader .bar i{display:block;height:100%;width:0;background:var(--blue);box-shadow:0 0 14px var(--blue)}
+#loader .pc{margin-top:12px;font:800 20px 'Barlow Condensed',sans-serif;letter-spacing:.12em;color:#c9d6f2;font-variant-numeric:tabular-nums}
+#loader .err{display:none;margin-top:18px;font-size:15px;color:#ffb4b4;line-height:1.45}
+#loader .err button{margin-top:12px;font:500 15px Barlow,sans-serif;color:#fff;background:var(--blue);border:0;border-radius:999px;padding:10px 22px;cursor:pointer}
+#loader.fail .err{display:block}#loader.fail .wheel,#loader.fail .bar,#loader.fail .pc{display:none}
+@media (prefers-reduced-motion:reduce){#loader .wheel,#loader .wheel::after{animation:none}}
 /* formulario de cita (última escena) */
 .booking{position:fixed;right:clamp(54px,6vw,96px);top:calc(50% + 24px);transform:translateY(-50%);width:min(390px,calc(100vw - 32px));max-height:calc(100vh - 110px);overflow:auto;z-index:7;
   background:rgba(8,16,32,.9);backdrop-filter:blur(10px);border:1px solid rgba(47,123,255,.55);border-radius:16px;padding:18px 20px 16px;box-shadow:0 20px 60px rgba(0,0,0,.55);
@@ -99,6 +121,16 @@ nav button:hover::after{content:attr(data-t);position:absolute;right:22px;top:50
 </style>
 </head>
 <body>
+<div id="loader" role="status" aria-live="polite">
+  <div class="in">
+    <div class="lg">Manu <b>Gómez</b></div>
+    <div class="tg">Talleres · Preparando el recorrido</div>
+    <div class="wheel"></div>
+    <div class="bar"><i id="lbar"></i></div>
+    <div class="pc" id="lpc">0 %</div>
+    <div class="err"><span id="lerr"></span><br><button type="button" onclick="location.reload()">Reintentar</button></div>
+  </div>
+</div>
 <canvas id="gl" aria-hidden="true"></canvas>
 <div class="veil"></div>
 <header>
@@ -238,6 +270,8 @@ addEventListener('keydown',e=>{
 /* ===== WebGL ===== */
 const cv=document.getElementById('gl');
 const gl=cv.getContext('webgl',{antialias:false,alpha:false,powerPreference:'high-performance'});
+function loadFail(msg){const l=document.getElementById('loader');document.getElementById('lerr').textContent=msg;l.classList.add('fail');document.documentElement.classList.remove('loading')}
+if(!gl){loadFail('Tu navegador no admite WebGL, necesario para el recorrido. Prueba con Chrome, Firefox, Safari o Edge actualizados.');throw new Error('WebGL no disponible')}
 const VS=`attribute vec2 p;varying vec2 v;void main(){v=p*.5+.5;gl_Position=vec4(p,0.,1.);}`;
 /* Dolly: la escena actual avanza hacia el punto de fuga (zoom + desenfoque radial) y se funde con la siguiente,
    que llega desde "más cerca". Todas las fotos tienen el punto de fuga centrado, por eso encaja. */
@@ -295,16 +329,31 @@ function readDepth(img,i){   // la profundidad en cada punto de la escena, para 
 function mkD(img,i){const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,gl.RGB,gl.UNSIGNED_BYTE,img);
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);dtex[i]=t;}
-SCENES.forEach((s,i)=>{const im=new Image();im.onload=()=>mk(im,i);im.src=`img/${s.img}.jpg`;
-  const dm=new Image();dm.onload=()=>{mkD(dm,i);readDepth(dm,i)};dm.src=`depth/${s.img}.png`});
-
+/* Precarga: 10 imágenes + 10 mapas de profundidad (WebP). Hasta que no están todas decodificadas y subidas a la GPU no se enseña la web. */
+let loadedN=0,ready=false,shownPct=0;const TOTAL=SCENES.length*2;
+const loadImg=src=>new Promise((ok,ko)=>{const im=new Image();im.onload=()=>(im.decode?im.decode().catch(()=>{}):Promise.resolve()).then(()=>{loadedN++;ok(im)});im.onerror=()=>ko(src);im.src=src});
+Promise.all([
+  ...SCENES.map((sc,i)=>loadImg(`img/${sc.img}.webp`).then(im=>({i,im,d:0}))),
+  ...SCENES.map((sc,i)=>loadImg(`depth/${sc.img}.webp`).then(im=>({i,im,d:1}))),
+  document.fonts?document.fonts.ready:0
+]).then(r=>{
+  r.filter(Boolean).forEach(o=>{if(!o.im)return;o.d?(mkD(o.im,o.i),readDepth(o.im,o.i)):mk(o.im,o.i)});
+  ready=true;
+}).catch(src=>loadFail(`No se ha podido cargar el recorrido (${String(src).split('/').pop()}). Revisa tu conexión e inténtalo de nuevo.`));
+const loaderEl=document.getElementById('loader');let loaderOver=false;
+function tickLoader(dt){
+  const l=loaderEl;if(loaderOver||l.classList.contains('fail'))return;
+  const target=ready?100:Math.min(96,loadedN/TOTAL*100);shownPct+=(target-shownPct)*(1-Math.exp(-dt*7));
+  const pc=Math.round(shownPct);document.getElementById('lbar').style.width=shownPct+'%';document.getElementById('lpc').textContent=pc+' %';
+  if(ready&&shownPct>99.2){loaderOver=true;l.classList.add('gone');document.documentElement.classList.remove('loading');setTimeout(()=>l.remove(),900)}
+}
 function resize(){const d=Math.min(devicePixelRatio||1,2);cv.width=innerWidth*d;cv.height=innerHeight*d;gl.viewport(0,0,cv.width,cv.height);gl.uniform2f(u.res,cv.width,cv.height)}
 addEventListener('resize',resize);resize();
 let mx=0,my=0,smx=0,smy=0;addEventListener('pointermove',e=>{mx=e.clientX/innerWidth*2-1;my=-(e.clientY/innerHeight*2-1)});
 
 let prog=0,target=0,last=0;
 function frame(ms){
-  const dt=Math.min(.1,(ms-last)/1000||.016);last=ms;
+  const dt=Math.min(.1,(ms-last)/1000||.016);last=ms;tickLoader(dt);
   target=maxScroll()>0?scrollY/maxScroll()*(SCENES.length-1):0;
   prog+=(target-prog)*(1-Math.exp(-dt*6));                       // inercia suave
   smx+=(mx-smx)*(1-Math.exp(-dt*3));smy+=(my-smy)*(1-Math.exp(-dt*3));
