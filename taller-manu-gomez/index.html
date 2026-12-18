@@ -148,7 +148,7 @@ html.loading,html.loading body{overflow:hidden;height:100%}
     <p class="sub">Te confirmamos por teléfono en menos de 24 h.</p>
     <label>Nombre <em>*</em><input name="nombre" autocomplete="name" required maxlength="80"></label>
     <div class="row">
-      <label>Teléfono <em>*</em><input name="telefono" type="tel" autocomplete="tel" inputmode="tel" required pattern="[0-9 +()\-]{9,16}" title="Un teléfono de 9 cifras, por ejemplo 600 123 456"></label>
+      <label>Teléfono <em>*</em><input name="telefono" type="tel" autocomplete="tel" inputmode="tel" required pattern="\+?[0-9 ]{9,16}" title="Un teléfono de 9 cifras, por ejemplo 600 123 456"></label>
       <label>Email<input name="email" type="email" autocomplete="email" maxlength="120"></label>
     </div>
     <label>Servicio <em>*</em>

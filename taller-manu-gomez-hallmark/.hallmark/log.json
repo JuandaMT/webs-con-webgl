@@ -1,0 +1,29 @@
+[
+ {
+  "shape": "Feature Stack",
+  "theme": "ink",
+  "axes": "light/grotesk-sans/chromatic-blue",
+  "hero": "Counter",
+  "nav": "edge-aligned",
+  "footer": "index columns",
+  "imagery": "photographs",
+  "photos": [],
+  "entry": "index.html",
+  "fingerprint": "counter-bleed-ruled-stack-faq-visit",
+  "sections": [
+   "hero",
+   "bleed photo",
+   "services ruled list",
+   "feature stack",
+   "faq",
+   "hours and booking"
+  ],
+  "signature": "next open days as buttons that carry into the booking",
+  "waived": [
+   "22"
+  ],
+  "prompt": "Talleres Manu Gomez, car workshop, book, blue",
+  "date": "2026-12-18",
+  "mode": "build"
+ }
+]

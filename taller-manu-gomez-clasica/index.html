@@ -264,7 +264,7 @@
         <p class="b-sub">Te llamamos para confirmar el día y la hora, normalmente en el mismo día.</p>
         <div class="row">
           <label>Nombre<input name="nombre" autocomplete="name" required maxlength="80"></label>
-          <label>Teléfono<input name="telefono" type="tel" autocomplete="tel" inputmode="tel" required pattern="[0-9 +()\-]{9,16}" title="Un teléfono de 9 cifras, por ejemplo 600 123 456"></label>
+          <label>Teléfono<input name="telefono" type="tel" autocomplete="tel" inputmode="tel" required pattern="\+?[0-9 ]{9,16}" title="Un teléfono de 9 cifras, por ejemplo 600 123 456"></label>
         </div>
         <label>Qué necesitas
           <select name="servicio" required>

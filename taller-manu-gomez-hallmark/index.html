@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Talleres Manu Gómez, taller mecánico multimarca</title>
+<meta name="description" content="Taller multimarca: mecánica, diagnosis, frenos, neumáticos, chapa y pintura. Presupuesto por escrito antes de tocar nada. Pide cita en línea.">
+<!-- DEMO: quitar al publicar la web real -->
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%23222'/%3E%3Ctext x='32' y='43' font-family='Arial' font-weight='700' font-size='28' text-anchor='middle' fill='%23fff'%3EMG%3C/text%3E%3C/svg%3E">
+<link rel="preload" href="fonts/Epilogue-latin-var.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/style.css">
+<script>document.documentElement.classList.add('js');</script>
+</head>
+<body>
+<a class="skip" href="#main">Saltar al contenido</a>
+
+<header class="nav">
+  <div class="container nav__in">
+    <a class="wordmark" href="#main">Talleres Manu Gómez</a>
+    <nav class="nav__links" aria-label="Principal">
+      <a href="#servicios">Servicios y precios</a>
+      <a href="#taller">El taller</a>
+      <a href="#horario">Horario</a>
+    </nav>
+    <p class="tag nav__state" id="estado" role="status">Lunes a viernes de 8:30 a 19:30</p>
+    <a class="btn btn--primary nav__cta" href="#cita">Pedir cita</a>
+  </div>
+</header>
+
+<main id="main">
+
+  <!-- Portada: la cita es lo que se ve -->
+  <section class="hero container" aria-labelledby="hero-t">
+    <div class="hero__text">
+      <h1 id="hero-t">Tu coche, arreglado y bien explicado.</h1>
+      <p class="lead">Taller multimarca con presupuesto por escrito antes de tocar nada.</p>
+      <a class="btn btn--quiet" href="tel:+34600000000">Llamar al taller</a>
+    </div>
+
+    <form class="counter well" id="counter" action="#cita" aria-label="Elige día y franja para tu cita">
+      <fieldset class="counter__days">
+        <legend>Elige un día</legend>
+        <div class="days" id="days"></div>
+      </fieldset>
+      <fieldset class="counter__slots">
+        <legend>Y una franja</legend>
+        <div class="slots" id="slots">
+          <input type="radio" name="h-franja" id="f-manana" value="manana" checked><label for="f-manana"><b>Mañana</b><span id="f-manana-h">8:30 a 14:00</span></label>
+          <input type="radio" name="h-franja" id="f-tarde" value="tarde"><label for="f-tarde"><b>Tarde</b><span id="f-tarde-h">14:00 a 19:30</span></label>
+        </div>
+      </fieldset>
+      <div class="counter__go">
+        <p class="counter__pick" id="pick" aria-live="polite">Te llamamos para confirmar la hora.</p>
+        <button class="btn btn--primary" type="submit">Seguir con la cita</button>
+      </div>
+      <p class="counter__noscript">Rellena la solicitud de cita al final de la página o llámanos y te damos hueco.</p>
+    </form>
+  </section>
+
+  <!-- La entrada, sin titular -->
+  <figure class="bleed">
+    <img class="photo" src="img/fachada-1600.webp" srcset="img/fachada-800.webp 800w, img/fachada-1600.webp 1600w" sizes="100vw"
+         width="1600" height="900" alt="Fachada del taller con el portón abierto y un coche gris aparcado en la entrada" loading="lazy">
+  </figure>
+
+  <!-- Servicios como lista con filtro -->
+  <section class="services container" id="servicios" aria-labelledby="serv-t">
+    <div class="services__head">
+      <h2 id="serv-t">Lo que hacemos y lo que cuesta</h2>
+      <p>Con IVA, para un turismo medio.</p>
+      <label class="filter" for="q">Busca un trabajo
+        <input id="q" type="search" placeholder="Frenos, aceite, ITV" autocomplete="off">
+      </label>
+    </div>
+    <div class="services__list">
+      <ul class="ruled" id="list">
+        <li data-k="aceite filtro mantenimiento revision"><b>Cambio de aceite y filtro</b><span>Hasta 5 litros.</span><em>desde 79 €</em><i class="tag tag--in">Sin cita</i></li>
+        <li data-k="itv revision luces"><b>Revisión antes de la ITV</b><span>Luces y gases.</span><em>25 €</em><i class="tag tag--in">Sin cita</i></li>
+        <li data-k="diagnosis testigo averia electronica"><b>Diagnosis electrónica</b><span>Gratis si reparas aquí.</span><em>40 €</em><i class="tag tag--out">Con cita</i></li>
+        <li data-k="frenos pastillas discos"><b>Pastillas de freno delanteras</b><span>Montadas.</span><em>desde 95 €</em><i class="tag tag--out">Con cita</i></li>
+        <li data-k="neumaticos ruedas equilibrado montaje"><b>Montaje y equilibrado</b><span>Cuatro ruedas.</span><em>40 €</em><i class="tag tag--in">Sin cita</i></li>
+        <li data-k="alineacion direccion neumaticos"><b>Alineación 3D</b><span>Con informe.</span><em>45 €</em><i class="tag tag--out">Con cita</i></li>
+        <li data-k="aire acondicionado clima gas"><b>Carga de aire acondicionado</b><span>Y prueba de fugas.</span><em>desde 69 €</em><i class="tag tag--out">Con cita</i></li>
+        <li data-k="chapa pintura golpe seguro aseguradora"><b>Chapa y pintura</b><span>Con tu seguro.</span><em>sin coste</em><i class="tag tag--out">Con cita</i></li>
+      </ul>
+      <p class="services__empty" id="empty" hidden>Nada con ese nombre. Llámanos y te decimos si lo hacemos.</p>
+    </div>
+  </section>
+
+  <!-- El taller por dentro: panel fijo y fotos -->
+  <section class="stack" id="taller" aria-labelledby="taller-t">
+    <div class="container stack__in">
+      <div class="stack__pane">
+        <h2 id="taller-t">Todo se hace aquí dentro</h2>
+        <p>Mecánica, neumáticos, chapa y pintura bajo el mismo techo. Desde la sala de espera ves tu coche a través del cristal.</p>
+        <ol class="stack__zones" id="zones">
+          <li><a href="#z-diag" aria-current="true">Diagnosis</a></li>
+          <li><a href="#z-elev">Elevadores</a></li>
+          <li><a href="#z-pint">Cabina de pintura</a></li>
+        </ol>
+      </div>
+      <div class="stack__shots">
+        <figure id="z-diag" data-zone>
+          <img class="photo" src="img/diagnosis-1600.webp" srcset="img/diagnosis-800.webp 800w, img/diagnosis-1600.webp 1600w" sizes="(min-width: 60rem) 55vw, 100vw" width="1600" height="900" loading="lazy" alt="Equipo de diagnosis con pantallas y osciloscopio conectado a un coche">
+          <figcaption>Leemos la avería y te la enseñamos en pantalla antes de cambiar nada.</figcaption>
+        </figure>
+        <figure id="z-elev" data-zone>
+          <img class="photo" src="img/mecanica-1600.webp" srcset="img/mecanica-800.webp 800w, img/mecanica-1600.webp 1600w" sizes="(min-width: 60rem) 55vw, 100vw" width="1600" height="900" loading="lazy" alt="Coche en un elevador de dos columnas con el panel de herramientas al fondo">
+          <figcaption>Si cambiamos una pieza, te damos la vieja.</figcaption>
+        </figure>
+        <figure id="z-pint" data-zone>
+          <img class="photo" src="img/pintura-1600.webp" srcset="img/pintura-800.webp 800w, img/pintura-1600.webp 1600w" sizes="(min-width: 60rem) 55vw, 100vw" width="1600" height="900" loading="lazy" alt="Cabina de pintura con un coche a medio enmascarar">
+          <figcaption>Pintamos en cabina con horno, con el color de fábrica.</figcaption>
+        </figure>
+      </div>
+    </div>
+  </section>
+
+  <!-- Preguntas -->
+  <section class="faq container" id="preguntas" aria-labelledby="faq-t">
+    <h2 id="faq-t">Antes de venir</h2>
+    <div class="faq__list">
+      <details>
+        <summary>¿Pierdo la garantía del fabricante?</summary>
+        <p>No. Seguimos el plan de mantenimiento de la marca y sellamos el libro.</p>
+      </details>
+      <details>
+        <summary>¿Tenéis coche de sustitución?</summary>
+        <p>Sí, para reparaciones de más de un día. Pídelo al reservar.</p>
+      </details>
+      <details>
+        <summary>¿Cómo se paga?</summary>
+        <p>En efectivo, con tarjeta o por Bizum.</p>
+      </details>
+    </div>
+  </section>
+
+  <!-- Cierre: horario, dirección y la cita otra vez -->
+  <section class="visit" id="horario" aria-labelledby="visit-t">
+    <div class="container visit__in">
+      <div class="visit__info">
+        <h2 id="visit-t">Horario y dirección</h2>
+        <table class="days-table">
+          <caption class="visually-hidden">Horario de los próximos siete días</caption>
+          <tbody id="week">
+            <tr><th scope="row">Lunes a viernes</th><td>8:30 a 19:30</td></tr>
+            <tr><th scope="row">Sábado</th><td>9:00 a 13:00</td></tr>
+            <tr><th scope="row">Domingo</th><td>Cerrado</td></tr>
+          </tbody>
+        </table>
+        <address>
+          <span class="fill">Calle y número del taller</span><br>
+          Polígono Las Fuentes<br>
+          <a href="tel:+34600000000">600 000 000</a><br>
+          <a href="https://wa.me/34600000000">Escríbenos por WhatsApp</a>
+        </address>
+      </div>
+
+      <form class="booking well" id="cita" data-endpoint="" novalidate aria-labelledby="cita-t">
+        <h2 id="cita-t">Pedir cita</h2>
+        <p class="booking__sub">Te llamamos para confirmar el día y la hora.</p>
+        <div class="field-row">
+          <label class="field">Nombre<input name="nombre" autocomplete="name" required maxlength="80"></label>
+          <label class="field">Teléfono<input name="telefono" type="tel" autocomplete="tel" inputmode="tel" required pattern="\+?[0-9 ]{9,16}"></label>
+        </div>
+        <label class="field">Qué necesitas
+          <select name="servicio" required>
+            <option value="">Elige una opción</option>
+            <option>Mantenimiento o revisión</option>
+            <option>Diagnosis</option>
+            <option>Frenos o suspensión</option>
+            <option>Neumáticos o alineación</option>
+            <option>Chapa y pintura</option>
+            <option>Aire acondicionado</option>
+            <option>No lo sé, quiero que lo miréis</option>
+          </select>
+        </label>
+        <div class="field-row">
+          <label class="field">Día<input name="fecha" type="date" required></label>
+          <label class="field">Franja<select name="franja" required><option value="manana">Mañana</option><option value="tarde">Tarde</option></select></label>
+        </div>
+        <label class="field">Coche y matrícula, si quieres<input name="vehiculo" maxlength="80"></label>
+        <input class="hp" name="web" tabindex="-1" autocomplete="off" aria-hidden="true">
+        <label class="check"><input type="checkbox" name="privacidad" required><span>Acepto la <a class="nowrap" href="#">política de privacidad</a> para gestionar la cita.</span></label>
+        <button class="btn btn--primary booking__send" type="submit">Enviar solicitud</button>
+        <p class="booking__help" id="b-help" aria-live="polite"></p>
+      </form>
+    </div>
+  </section>
+</main>
+
+<footer class="footer">
+  <div class="container footer__in">
+    <div class="footer__brand">
+      <p class="wordmark">Talleres Manu Gómez</p>
+      <p>Taller mecánico multimarca en el polígono Las Fuentes.</p>
+    </div>
+    <ul class="footer__col" aria-label="Secciones">
+      <li><a href="#servicios">Servicios</a></li>
+      <li><a href="#taller">El taller</a></li>
+      <li><a href="#horario">Horario</a></li>
+      <li><a href="#cita">Pedir cita</a></li>
+    </ul>
+    <ul class="footer__col" aria-label="Legal">
+      <li><a href="#">Aviso legal</a></li>
+      <li><a href="#">Privacidad</a></li>
+      <li><a href="#">Cookies</a></li>
+    </ul>
+    <p class="footer__note">Web de demostración. Dirección, teléfono, precios y fotografías son de ejemplo; las imágenes del taller están generadas para esta maqueta.</p>
+  </div>
+</footer>
+
+<div class="bar" id="bar" aria-hidden="true">
+  <div class="container bar__in">
+    <p class="bar__state" id="bar-state">Pide cita y te llamamos.</p>
+    <a class="btn btn--quiet" href="tel:+34600000000" tabindex="-1">Llamar</a>
+    <a class="btn btn--primary" href="#cita" tabindex="-1">Pedir cita</a>
+  </div>
+</div>
+
+<script src="js/main.js" defer></script>
+</body>
+</html>
